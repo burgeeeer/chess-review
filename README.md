@@ -6,6 +6,7 @@
 
 A browser-based chess review tool powered by Stockfish 19. Find mistakes, understand critical moments, and explore better lines — without installing anything.
 
+[![CI](https://github.com/burgeeeer/chess-review/actions/workflows/ci.yml/badge.svg)](https://github.com/burgeeeer/chess-review/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/▶_Live_Demo-Chess_Review-26c2a3?style=for-the-badge)](https://burgeeeer.github.io/chess-review/)
 [![GitHub Pages](https://img.shields.io/badge/Hosted-GitHub_Pages-181717?style=flat-square&logo=github)](https://burgeeeer.github.io/chess-review/)
 [![JavaScript](https://img.shields.io/badge/Vanilla-JavaScript-f7df1e?style=flat-square&logo=javascript&logoColor=black)](#technology)
@@ -70,6 +71,17 @@ No account, installation, or server is required. Analysis runs in your browser.
 - Username import depends on the public APIs of Lichess and Chess.com and may fail on networks that block those services.
 - PGN import is available as an alternative.
 - Deep analysis may take longer and use more CPU and battery.
+
+## Development checks
+
+Run the local test suite with:
+
+```bash
+npm ci
+npm test
+```
+
+GitHub Actions also checks classifier tests and JavaScript syntax on pushes and pull requests.
 
 ## Contributing
 

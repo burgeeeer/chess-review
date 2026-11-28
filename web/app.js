@@ -65,8 +65,27 @@
     const langs = Array.isArray(navigator.languages) && navigator.languages.length
       ? navigator.languages
       : [navigator.language || ''];
-    // Russian is selected for Russian browser locales; other locales use English.
-    return langs.some(l => /^ru(?:-|$)/i.test(l)) ? 'ru' : 'en';
+
+    // Prefer explicit browser language. If it is unavailable or generic,
+    // use the locale region, then timezone as a privacy-friendly fallback.
+    const normalized = langs.map(l => String(l || '').toLowerCase());
+    if (normalized.some(l => l.startsWith('ru'))) return 'ru';
+
+    const russianRegion = new Set(['ru', 'by', 'kz', 'kg']);
+    const regions = normalized.map(l => {
+      const match = l.match(/[-_]([a-z]{2})$/i);
+      return match ? match[1].toLowerCase() : '';
+    });
+    if (regions.some(region => russianRegion.has(region))) return 'ru';
+
+    const timezone = (() => {
+      try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }
+      catch (_) { return ''; }
+    })();
+    if (/^(Europe\/Moscow|Europe\/Minsk|Asia\/(Almaty|Bishkek|Qostanay|Oral|Aqtobe|Aqtau|Atyrau|Kyzylorda|Astana|Karaganda|Pavlodar|Taraz|Shymkent|Ust-Kamenogorsk|Novosibirsk|Omsk|Tomsk|Barnaul|Krasnoyarsk|Irkutsk|Yakutsk|Vladivostok|Magadan|Kamchatka))$/i.test(timezone)) {
+      return 'ru';
+    }
+    return 'en';
   }
   if (savedSettings.langMode === 'manual' && (savedSettings.lang === 'ru' || savedSettings.lang === 'en')) {
     state.lang = savedSettings.lang;

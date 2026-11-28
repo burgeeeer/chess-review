@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import classifier from '../web/classifier.js';
+
+test('evaluation converts centipawns to readable scores', () => {
+  assert.equal(classifier.formatEvalText({ cp: 125 }), '+1.3');
+  assert.equal(classifier.formatEvalText({ cp: -80 }), '-0.8');
+  assert.equal(classifier.formatEvalText({ cp: 0 }), '0.0');
+});
+
+test('mate evaluations are formatted', () => {
+  assert.equal(classifier.formatEvalText({ mate: 3 }), '+M3');
+  assert.equal(classifier.formatEvalText({ mate: -2 }), '-M2');
+  assert.equal(classifier.formatEvalText({ mate: 0 }), '-M0');
+});
+
+test('win probability stays bounded and handles mate', () => {
+  assert.equal(classifier.evalToWinPercent({ cp: 0 }, 'w'), 50);
+  assert.equal(classifier.evalToWinPercent({ mate: 4 }, 'w'), 100);
+  assert.equal(classifier.evalToWinPercent({ mate: -4 }, 'w'), 0);
+  assert.equal(classifier.evalToWinPercent({ mate: 4 }, 'b'), 0);
+  assert.ok(classifier.evalToWinPercent({ cp: 100000 }, 'w') <= 100);
+});
+
+test('move accuracy decreases with larger loss and is bounded', () => {
+  assert.equal(classifier.moveAccuracyFromLoss(0), 100);
+  assert.ok(classifier.moveAccuracyFromLoss(10) < classifier.moveAccuracyFromLoss(2));
+  assert.equal(classifier.moveAccuracyFromLoss(1000), 0);
+});
+
+test('classifier exposes stable move categories', () => {
+  assert.deepEqual(classifier.CATEGORY_ORDER, [
+    'brilliant', 'great', 'best', 'excellent', 'good', 'book',
+    'inaccuracy', 'mistake', 'miss', 'blunder'
+  ]);
+  for (const category of classifier.CATEGORY_ORDER) {
+    assert.ok(classifier.CATEGORIES[category], `missing category: ${category}`);
+  }
+});

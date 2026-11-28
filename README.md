@@ -28,7 +28,7 @@ A browser-based chess review tool powered by Stockfish 19. Find mistakes, unders
 | **Explore** | Navigate moves, flip the board, and test variations |
 | **Export** | Save a board position as PNG or record a game as WebM |
 | **Mobile-ready** | Responsive interface for phones, tablets, and desktops |
-| **Languages** | Russian and English |
+| **Languages** | Russian and English; auto-selected from browser locale on first visit |
 
 ## Try it
 
@@ -61,6 +61,8 @@ No account, installation, or server is required. Analysis runs in your browser.
 ## Privacy & security
 
 - No account or backend is required.
+- On first visit, the interface automatically chooses Russian for Russian-language browser settings and English otherwise. You can change it manually; the choice is remembered.
+- Language detection uses browser language preferences only, not GPS or IP geolocation.
 - Preferences and the last game are stored locally in your browser.
 - When you import by username, the username and requested game data are sent to the selected chess platform's public API.
 - Stockfish analysis runs locally in your browser.

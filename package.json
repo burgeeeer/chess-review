@@ -8,7 +8,7 @@
     "test": "node --test tests/classifier.test.mjs",
     "test:e2e": "node tests/browser-e2e.mjs"
   },
-  "keywords": [],
+  "keywords": ["chess", "game-analysis", "stockfish", "pgn", "fen"],
   "author": "",
   "license": "ISC",
   "type": "commonjs",

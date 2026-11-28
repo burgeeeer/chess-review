@@ -1038,3 +1038,18 @@ body {
   .acc-grid { padding: 10px; }
   .acc-box { padding: 12px; }
 }
+
+
+/* Lightweight CSS motion — no third-party animation runtime */
+@media (prefers-reduced-motion: no-preference) {
+  .topbar { animation: cr-enter-top 420ms cubic-bezier(.2,.7,.2,1) both; }
+  .workspace > section { animation: cr-enter-up 520ms cubic-bezier(.2,.7,.2,1) both; }
+  .workspace > section:nth-child(2) { animation-delay: 90ms; }
+  .card { animation: cr-fade 450ms ease both; }
+  .card:nth-child(2) { animation-delay: 70ms; }
+  .btn:not(:disabled), .seg-btn { transition: transform 140ms ease, background-color 120ms ease, border-color 120ms ease; }
+  .btn:not(:disabled):active, .seg-btn:active { transform: scale(.96); }
+}
+@keyframes cr-enter-top { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes cr-enter-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes cr-fade { from { opacity: 0; } to { opacity: 1; } }

@@ -1,93 +1,88 @@
-# Chess Review
+<div align="center">
 
-**Chess Review** is a browser-based chess game review tool for analyzing games, understanding mistakes, and learning from positions.
+# ♟ Chess Review
 
-**Live website:** https://burgeeeer.github.io/chess-review/
+**Turn your games into lessons.**
 
-## Features
+A browser-based chess review tool powered by Stockfish 19. Find mistakes, understand critical moments, and explore better lines — without installing anything.
 
-- Analyze games move by move with Stockfish 19
-- Quick, Standard, and Deep analysis modes
-- Move classifications: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, and Blunder
-- Import games from Lichess and Chess.com by player name
-- Import games from PGN
-- Work with FEN positions in the Lab
-- Evaluation bar and evaluation graph
-- Accuracy statistics and move explanations
-- Move navigation and board flipping
-- Export PGN, save board positions as PNG, and record game video (WebM)
-- Responsive interface for desktop and mobile
-- Russian and English interface
+[![Live Demo](https://img.shields.io/badge/▶_Live_Demo-Chess_Review-26c2a3?style=for-the-badge)](https://burgeeeer.github.io/chess-review/)
+[![GitHub Pages](https://img.shields.io/badge/Hosted-GitHub_Pages-181717?style=flat-square&logo=github)](https://burgeeeer.github.io/chess-review/)
+[![JavaScript](https://img.shields.io/badge/Vanilla-JavaScript-f7df1e?style=flat-square&logo=javascript&logoColor=black)](#technology)
 
-## Technology
-
-- HTML, CSS, JavaScript
-- Stockfish 19
-- Chess.js
-- Anime.js
-
-## Use online
-
-Open the website:
-
-**https://burgeeeer.github.io/chess-review/**
-
-No installation is required for the GitHub Pages version.
-
-## GitHub Pages
-
-The static website is published from the `web/` directory through GitHub Actions. Pushes to the `main` branch trigger deployment automatically.
-
-The Pages version runs Stockfish in the browser and accesses public Lichess and Chess.com APIs directly. Player-game imports may be affected by network restrictions or browser CORS policies. If importing by username does not work, use PGN import as an alternative.
-
-## Languages
-
-The interface supports **Russian** and **English**.
+</div>
 
 ---
 
-# Chess Review (Русский)
+## What it does
 
-**Chess Review** — веб-приложение для анализа шахматных партий, поиска ошибок и изучения сильных ходов. Работает на компьютерах и мобильных устройствах.
+| Feature | Description |
+|---|---|
+| **Engine analysis** | Analyze positions with Stockfish 19 using Quick, Standard, or Deep modes |
+| **Move review** | Classify moves from Brilliant to Blunder and see the best continuation |
+| **Game import** | Load games from Lichess or Chess.com by username |
+| **PGN** | Import and export games in PGN format |
+| **Position Lab** | Build a position from scratch or paste a FEN |
+| **Evaluation** | Evaluation bar, graph, accuracy statistics, and move-by-move explanations |
+| **Explore** | Navigate moves, flip the board, and test variations |
+| **Export** | Save a board position as PNG or record a game as WebM |
+| **Mobile-ready** | Responsive interface for phones, tablets, and desktops |
+| **Languages** | Russian and English |
 
-**Сайт:** https://burgeeeer.github.io/chess-review/
+## Try it
 
-## Возможности
+**[Open Chess Review →](https://burgeeeer.github.io/chess-review/)**
 
-- Анализ партии по ходам с помощью Stockfish 19
-- Режимы анализа: Быстро, Стандартно и Глубоко
-- Классификация ходов: Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake и Blunder
-- Загрузка партий по никнейму из Lichess и Chess.com
-- Импорт PGN
-- Работа с позициями FEN в лаборатории
-- Шкала оценки позиции и граф оценки
-- Статистика точности и объяснения ходов
-- Навигация по ходам и переворот доски
-- Экспорт PGN, сохранение позиции в PNG и запись видео партии (WebM)
-- Адаптивный интерфейс для компьютеров и телефонов
-- Русский и английский интерфейсы
+No account, installation, or server is required. Analysis runs in your browser.
 
-## Технологии
+### Quick start
 
-- HTML, CSS, JavaScript
-- Stockfish 19
-- Chess.js
-- Anime.js
+1. Open the live website.
+2. Import a PGN, or enter a Lichess / Chess.com username.
+3. Select a game and choose an analysis depth.
+4. Start analysis and navigate through the moves.
+5. Click a mistake to see the engine's suggested line.
 
-## Использование онлайн
+## Screens & tools
 
-Откройте:
+- **Game Review** — move classifications, evaluation graph, accuracy, and explanations.
+- **Position Lab** — create positions, play moves, and analyze variations.
+- **PGN import/export** — bring your own games and keep your analysis portable.
+- **FEN support** — start from any valid chess position.
 
-**https://burgeeeer.github.io/chess-review/**
+## Technology
 
-Установка не требуется.
+- HTML, CSS, and vanilla JavaScript
+- [Stockfish 19](https://stockfishchess.org/) engine
+- [Chess.js](https://github.com/jhlywa/chess.js) for chess rules and PGN handling
+- Static hosting with GitHub Pages
 
-## GitHub Pages
+## Privacy & security
 
-Статическая версия сайта публикуется из папки `web/` с помощью GitHub Actions. При push в ветку `main` запускается автоматическая публикация.
+- No account or backend is required.
+- Preferences and the last game are stored locally in your browser.
+- When you import by username, the username and requested game data are sent to the selected chess platform's public API.
+- Stockfish analysis runs locally in your browser.
+- The page uses a Content Security Policy and no longer loads the animation library from a third-party CDN.
 
-Stockfish работает непосредственно в браузере. Загрузка партий по никнейму использует публичные API Lichess и Chess.com, поэтому на некоторых сетях или браузерах она может не работать из-за ограничений. В таком случае можно импортировать PGN вручную.
+## Limitations
 
-## Языки
+- Username import depends on the public APIs of Lichess and Chess.com and may fail on networks that block those services.
+- PGN import is available as an alternative.
+- Deep analysis may take longer and use more CPU and battery.
 
-Интерфейс поддерживает **русский** и **английский** языки.
+## Contributing
+
+Issues, suggestions, and bug reports are welcome. If you find a problem, please open an issue with steps to reproduce it and, when possible, a sample PGN or FEN.
+
+## License
+
+This repository currently has no explicit open-source license. Unless a license is added, the source is visible but reuse is not automatically granted.
+
+---
+
+<div align="center">
+
+**[Launch Chess Review](https://burgeeeer.github.io/chess-review/)** · Built for players who want to understand their games, not just see the result.
+
+</div>

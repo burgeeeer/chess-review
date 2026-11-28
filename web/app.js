@@ -11,6 +11,7 @@
     username: '',
     depth: 12,
     lang: 'ru',
+    langMode: 'auto',
     flipped: false,
     games: [],
     activeGame: null,
@@ -45,6 +46,7 @@
         username: state.username,
         depth: state.depth,
         lang: state.lang,
+        langMode: state.langMode,
         flipped: state.flipped,
         lastGamePgn: state.activeGame?.pgn || saved.lastGamePgn || '',
         lastGameWhite: state.activeGame?.white?.name || saved.lastGameWhite || '',
@@ -59,7 +61,20 @@
   if (savedSettings.platform === 'chesscom' || savedSettings.platform === 'lichess') state.platform = savedSettings.platform;
   if (typeof savedSettings.username === 'string') state.username = savedSettings.username;
   if ([10, 14, 18].includes(Number(savedSettings.depth))) state.depth = Number(savedSettings.depth);
-  if (savedSettings.lang === 'ru' || savedSettings.lang === 'en') state.lang = savedSettings.lang;
+  function detectLanguage() {
+    const langs = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || ''];
+    // Russian is selected for Russian browser locales; other locales use English.
+    return langs.some(l => /^ru(?:-|$)/i.test(l)) ? 'ru' : 'en';
+  }
+  if (savedSettings.langMode === 'manual' && (savedSettings.lang === 'ru' || savedSettings.lang === 'en')) {
+    state.lang = savedSettings.lang;
+    state.langMode = 'manual';
+  } else {
+    state.lang = detectLanguage();
+    state.langMode = 'auto';
+  }
   if (typeof savedSettings.flipped === 'boolean') state.flipped = savedSettings.flipped;
 
   let sfWorker = null;
@@ -1094,6 +1109,7 @@
   el('depthSelect').addEventListener('change', (e) => { state.depth = Number(e.target.value); saveSettings(); });
   el('langSelect').addEventListener('change', (e) => {
     state.lang = e.target.value;
+    state.langMode = 'manual';
     saveSettings();
     if (state.review) {
       const evals = [state.review.moves[0]?.evalBefore, ...state.review.moves.map((m) => m.evalAfter)];

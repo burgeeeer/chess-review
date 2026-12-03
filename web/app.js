@@ -9,7 +9,7 @@
   let state = {
     platform: 'lichess',
     username: '',
-    depth: 12,
+    depth: 14,
     lang: 'ru',
     langMode: 'auto',
     flipped: false,
@@ -122,7 +122,7 @@
           const line = String(e.data || '');
           if (line === 'uciok' && !uciOk) {
             uciOk = true;
-            sfWorker.postMessage('setoption name MultiPV value 2');
+            sfWorker.postMessage('setoption name MultiPV value 3');
             sfWorker.postMessage('setoption name Hash value 32');
             sfWorker.postMessage('isready');
           } else if (line === 'readyok') {
@@ -257,8 +257,11 @@
     return new Promise((resolve) => {
       const turn = fen.split(' ')[1] || 'w';
       const sign = turn === 'w' ? 1 : -1;
-      const pv1 = { depth: -1, cp: 0, mate: null, move: null, pv: [] };
-      const pv2 = { depth: -1, cp: undefined, mate: undefined, move: null, pv: [] };
+      const lines = {
+        1: { depth: -1, cp: 0, mate: null, move: null, pv: [] },
+        2: { depth: -1, cp: undefined, mate: undefined, move: null, pv: [] },
+        3: { depth: -1, cp: undefined, mate: undefined, move: null, pv: [] },
+      };
       let settled = false;
 
       const finish = (bestFromLine) => {
@@ -266,6 +269,9 @@
         settled = true;
         clearTimeout(timer);
         engine.removeEventListener('message', onMsg);
+        const pv1 = lines[1];
+        const pv2 = lines[2];
+        const pv3 = lines[3];
         const bestMove = bestFromLine && bestFromLine !== '(none)' ? bestFromLine : pv1.move;
         resolve({
           cp: pv1.cp,
@@ -275,6 +281,9 @@
           secondMove: pv2.move,
           secondCp: pv2.cp,
           secondMate: pv2.mate,
+          thirdMove: pv3.move,
+          thirdCp: pv3.cp,
+          thirdMate: pv3.mate,
         });
       };
 
@@ -282,8 +291,8 @@
         const line = String(e.data || '');
         if (line.startsWith('info ') && !line.includes('lowerbound') && !line.includes('upperbound')) {
           const parsed = parseInfoLine(line);
-          if (!parsed) return;
-          const target = parsed.multipv === 2 ? pv2 : pv1;
+          if (!parsed || !lines[parsed.multipv]) return;
+          const target = lines[parsed.multipv];
           if (parsed.depth >= target.depth) {
             target.depth = parsed.depth;
             target.cp = parsed.cp !== null ? parsed.cp * sign : null;
@@ -298,7 +307,7 @@
 
       const timer = setTimeout(() => {
         try { engine.postMessage('stop'); } catch {}
-        setTimeout(() => finish(pv1.move), 250);
+        setTimeout(() => finish(lines[1].move), 250);
       }, 15000);
 
       engine.addEventListener('message', onMsg);
@@ -380,9 +389,10 @@
     const eco = pgn.match(/\[ECO\s+"([^"]+)"\]/)?.[1] || '';
     const openingName = pgn.match(/\[Opening\s+"([^"]+)"\]/)?.[1] || '';
     if (openingName) return { eco, name: openingName };
-    const ecoUrl = pgn.match(/\[ECOUrl\s+"https?:\/\/[^"]*\/openings\/([^"]+)"\]/)?.[1];
+    const ecoUrl = pgn.match(/\[ECOUrl\s+"https?:\/\/[^"]*\/openings\/([^"?#]+)"\]/)?.[1];
     if (ecoUrl) {
-      return { eco, name: decodeURIComponent(ecoUrl).replace(/-/g, ' ') };
+      const cleaned = decodeURIComponent(ecoUrl).replace(/\.\.\..*$/, '').replace(/-/g, ' ').trim();
+      return { eco, name: cleaned };
     }
     return null;
   }
@@ -736,10 +746,10 @@
         <svg class="board-arrows" viewBox="0 0 100 100">
           <defs>
             <marker id="web-arrow" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
-              <polygon points="0 0, 4 2, 0 4" fill="rgba(129, 182, 76, 0.9)" />
+              <polygon points="0 0, 4 2, 0 4" fill="rgba(164, 244, 116, 0.92)" />
             </marker>
           </defs>
-          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(129, 182, 76, 0.85)" stroke-width="1.9" stroke-linecap="round" marker-end="url(#web-arrow)" />
+          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="rgba(164, 244, 116, 0.88)" stroke-width="1.9" stroke-linecap="round" marker-end="url(#web-arrow)" />
         </svg>
       `;
     }
@@ -839,10 +849,10 @@
 
     el('graphBox').innerHTML = `
       <svg class="graph-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-        <rect width="${w}" height="${h}" fill="#141513" />
-        <path d="${areaPath}" fill="rgba(240,239,233,0.85)" />
-        <line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="rgba(128,128,128,0.4)" stroke-width="0.8" stroke-dasharray="2,2" />
-        <path d="${linePath}" fill="none" stroke="#26c2a3" stroke-width="1.3" />
+        <rect width="${w}" height="${h}" fill="#101211" />
+        <path d="${areaPath}" fill="rgba(242,245,240,0.82)" />
+        <line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="rgba(147,156,148,0.45)" stroke-width="0.8" stroke-dasharray="2,2" />
+        <path d="${linePath}" fill="none" stroke="#a4f474" stroke-width="1.4" />
         ${dots}
         <line x1="${curX.toFixed(1)}" y1="0" x2="${curX.toFixed(1)}" y2="${h}" stroke="#f7c631" stroke-width="1.5" />
       </svg>
@@ -886,10 +896,20 @@
       };
       tableHtml += `<div class="move-num">${wm.moveNumber}.</div>${renderCell(wm)}${renderCell(bm)}`;
     }
-    el('movesTable').innerHTML = tableHtml;
-    el('movesTable').querySelectorAll('.move-cell').forEach((cell) => {
+    const movesTable = el('movesTable');
+    movesTable.innerHTML = tableHtml;
+    movesTable.querySelectorAll('.move-cell').forEach((cell) => {
       cell.addEventListener('click', () => goToPly(Number(cell.getAttribute('data-ply'))));
     });
+    const activeCell = movesTable.querySelector('.move-cell.active');
+    if (activeCell) {
+      const top = activeCell.offsetTop - movesTable.offsetTop;
+      const bottom = top + activeCell.offsetHeight;
+      if (top < movesTable.scrollTop) movesTable.scrollTop = top;
+      else if (bottom > movesTable.scrollTop + movesTable.clientHeight) {
+        movesTable.scrollTop = bottom - movesTable.clientHeight;
+      }
+    }
 
     // Stats grid
     el('statsGrid').innerHTML = C.CATEGORY_ORDER
@@ -910,6 +930,7 @@
     el('statsGrid').querySelectorAll('.stat-row').forEach((row) => {
       row.addEventListener('click', () => jumpToCategory(row.getAttribute('data-cat')));
     });
+    window.__chessReviewTranslate?.(state.lang);
   }
 
   function jumpToCategory(catId) {
@@ -1034,7 +1055,8 @@
         .catch(() => {});
     } catch (err) {
       state.analyzing = false;
-      el('reviewEmpty').textContent = `Ошибка анализа: ${err.message || err}`;
+      const errTarget = el('reviewEmptyText') || el('reviewEmpty');
+      errTarget.textContent = `Ошибка анализа: ${err.message || err}`;
       el('reviewEmpty').classList.remove('hidden');
       renderReview();
     }
@@ -1117,8 +1139,12 @@
   // Event bindings
   document.querySelectorAll('.seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.seg-btn').forEach((b) => {
+        b.classList.remove('active');
+        b.setAttribute('aria-pressed', 'false');
+      });
       btn.classList.add('active');
+      btn.setAttribute('aria-pressed', 'true');
       state.platform = btn.getAttribute('data-platform');
       saveSettings();
     });
@@ -1136,6 +1162,8 @@
       renderReview();
     }
     renderPlayers();
+    renderGamesList();
+    window.__chessReviewTranslate?.(state.lang);
   });
 
   el('btnFirst').addEventListener('click', () => goToPly(0));
@@ -1188,7 +1216,7 @@
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.fillStyle = '#141513';
+    ctx.fillStyle = '#141515';
     ctx.fillRect(0, 0, width, height);
 
     const g = state.activeGame;
@@ -1205,14 +1233,14 @@
       : (ply === 0 && state.review?.moves[0] ? state.review.moves[0].evalBefore : { cp: 0, mate: null });
     const evalTxt = state.review ? C.formatEvalText(ev) : '';
 
-    ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-    ctx.fillStyle = '#ecebe7';
+    ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillStyle = '#f2f5f0';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
     ctx.fillText(topLabel, boardX, headerH / 2);
     if (evalTxt) {
       ctx.textAlign = 'right';
-      ctx.fillStyle = '#26c2a3';
+      ctx.fillStyle = '#a4f474';
       ctx.fillText(evalTxt, boardX + boardSize, headerH / 2);
     }
 
@@ -1241,8 +1269,8 @@
         const isLight = (bRow + bCol) % 2 === 0;
         const isLast = lastSquares.has(sqName);
         ctx.fillStyle = isLast
-          ? (isLight ? '#f5f682' : '#b9ca43')
-          : (isLight ? '#ebecd0' : '#739552');
+          ? (isLight ? '#d7ec7b' : '#9eb948')
+          : (isLight ? '#dce2d6' : '#5b7359');
         const x = boardX + c * sqSize;
         const y = boardY + r * sqSize;
         ctx.fillRect(x, y, sqSize + 0.5, sqSize + 0.5);
@@ -1271,8 +1299,8 @@
       const headLen = sqSize * 0.25;
 
       ctx.save();
-      ctx.strokeStyle = 'rgba(129, 182, 76, 0.88)';
-      ctx.fillStyle = 'rgba(129, 182, 76, 0.88)';
+      ctx.strokeStyle = 'rgba(164, 244, 116, 0.9)';
+      ctx.fillStyle = 'rgba(164, 244, 116, 0.9)';
       ctx.lineWidth = Math.max(5, sqSize * 0.095);
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -1443,26 +1471,83 @@
     goToPly(Math.round(ratio * state.review.moves.length));
   });
 
-  el('openPgnBtn').addEventListener('click', () => el('pgnModal').classList.remove('hidden'));
-  el('btnLab').addEventListener('click', enterLab);
-  el('closePgnBtn').addEventListener('click', () => el('pgnModal').classList.add('hidden'));
-  el('loadPgnBtn').addEventListener('click', () => {
-    const pgn = el('pgnInput').value.trim();
-    if (!pgn) return;
+  const DEMO_OPERA_PGN = `[Event "Paris Opera"]
+[Site "Paris FRA"]
+[Date "1858.??.??"]
+[White "Paul Morphy"]
+[Black "Duke Karl / Count Isouard"]
+[ECO "C41"]
+[Opening "Philidor Defense"]
+[Result "1-0"]
+
+1. e4 e5 2. Nf3 d6 3. d4 Bg4 4. dxe5 Bxf3 5. Qxf3 dxe5 6. Bc4 Nf6 7. Qb3 Qe7 8. Nc3 c6 9. Bg5 b5 10. Nxb5 cxb5 11. Bxb5+ Nbd7 12. O-O-O Rd8 13. Rxd7 Rxd7 14. Rd1 Qe6 15. Bxd7+ Nxd7 16. Qb8+ Nxb8 17. Rd8# 1-0`;
+
+  function openPgnModal() {
+    el('pgnModal').classList.remove('hidden');
+    el('pgnInput').focus();
+  }
+
+  function closePgnModal() {
     el('pgnModal').classList.add('hidden');
+  }
+
+  function loadPgnString(rawPgn, autoRun = true, meta = {}) {
+    const pgn = String(rawPgn || '').trim();
+    if (!pgn) return;
+    const white = pgn.match(/\[White\s+"([^"]+)"\]/)?.[1] || meta.white || 'Белые';
+    const black = pgn.match(/\[Black\s+"([^"]+)"\]/)?.[1] || meta.black || 'Чёрные';
     selectGame({
       id: `pgn_${Date.now()}`,
       platform: 'pgn',
-      speed: 'PGN',
+      speed: meta.speed || 'PGN',
       timeControl: '',
-      white: { name: 'Белые', rating: null },
-      black: { name: 'Чёрные', rating: null },
+      white: { name: white, rating: null },
+      black: { name: black, rating: null },
       pgn,
-    }, true);
+    }, autoRun);
+  }
+
+  function readExternalPgnFromUrl() {
+    try {
+      const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+      const hashParams = new URLSearchParams(hash);
+      const searchParams = new URLSearchParams(window.location.search);
+      const raw = hashParams.get('pgn') || searchParams.get('pgn');
+      if (raw) return raw;
+      const b64 = hashParams.get('pgnb64') || searchParams.get('pgnb64');
+      if (b64) {
+        const norm = b64.replace(/-/g, '+').replace(/_/g, '/');
+        const bin = atob(norm);
+        const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+        return new TextDecoder().decode(bytes);
+      }
+    } catch {
+      return '';
+    }
+    return '';
+  }
+
+  el('openPgnBtn').addEventListener('click', openPgnModal);
+  el('emptyPgnBtn')?.addEventListener('click', openPgnModal);
+  el('demoBtn')?.addEventListener('click', () => loadPgnString(DEMO_OPERA_PGN, true, { speed: 'Opera 1858' }));
+  el('btnLab').addEventListener('click', enterLab);
+  el('closePgnBtn').addEventListener('click', closePgnModal);
+  el('pgnModal').addEventListener('click', (e) => {
+    if (e.target === el('pgnModal')) closePgnModal();
+  });
+  el('loadPgnBtn').addEventListener('click', () => {
+    const pgn = el('pgnInput').value.trim();
+    if (!pgn) return;
+    closePgnModal();
+    loadPgnString(pgn, true);
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.key === 'Escape' && !el('pgnModal').classList.contains('hidden')) {
+      closePgnModal();
+      return;
+    }
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); goToPly(getActivePly() - 1); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); goToPly(getActivePly() + 1); }
     else if (e.key === 'Home') { e.preventDefault(); goToPly(0); }
@@ -1475,18 +1560,24 @@
     }
   });
 
-  // Restore preferences and the last opened PGN after page reload.
+  // Restore preferences and URL / saved PGN
+  if (![10, 14, 18].includes(Number(state.depth))) state.depth = 14;
   el('usernameInput').value = state.username;
   el('depthSelect').value = String(state.depth);
   el('langSelect').value = state.lang;
   document.querySelectorAll('.seg-btn').forEach((btn) => {
-    btn.classList.toggle('active', btn.getAttribute('data-platform') === state.platform);
+    const active = btn.getAttribute('data-platform') === state.platform;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   // Initial render
   renderPlayers();
   renderBoard();
   renderReview();
-  if (savedSettings.lastGamePgn) {
+  const externalPgn = readExternalPgnFromUrl();
+  if (externalPgn) {
+    loadPgnString(externalPgn, true, { speed: 'Chess.com' });
+  } else if (savedSettings.lastGamePgn) {
     const restored = {
       id: 'restored_last_game',
       platform: 'pgn',

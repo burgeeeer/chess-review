@@ -4,51 +4,56 @@
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://lichess.org https://api.chess.com https://www.chess.com https://explorer.lichess.ovh; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Chess Review — Анализ шахматных партий</title>
-  <meta name="description" content="Chess Review — анализ шахматных партий с Stockfish 19. Загружайте PGN, анализируйте ходы, ошибки, точность и позиции." />
+  <title>CHESS_REVIEW — Анализ шахматных партий</title>
+  <meta name="description" content="Chess Review — анализ шахматных партий с Stockfish 19 Full NNUE. Загружайте PGN, анализируйте ходы, точность и позиции." />
   <link rel="canonical" href="https://burgeeeer.github.io/chess-review/" />
-  <link rel="icon" type="image/svg+xml" href="/chess-review/favicon.svg?v=4" sizes="any" />
-  <link rel="shortcut icon" type="image/svg+xml" href="/chess-review/favicon.svg?v=4" />
-  <link rel="apple-touch-icon" href="/chess-review/favicon.svg?v=4" />
-  <meta name="theme-color" content="#0b1020" />
-  <meta property="og:title" content="Chess Review — Анализ шахматных партий" />
-  <meta property="og:description" content="Анализ шахматных партий с Stockfish 19. PGN, FEN, точность и классификация ходов." />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=5" sizes="any" />
+  <link rel="shortcut icon" type="image/svg+xml" href="favicon.svg?v=5" />
+  <link rel="apple-touch-icon" href="favicon.svg?v=5" />
+  <meta name="theme-color" content="#141515" />
+  <meta property="og:title" content="CHESS_REVIEW — Анализ шахматных партий" />
+  <meta property="og:description" content="Анализ шахматных партий с Stockfish 19 Full NNUE. PGN, FEN, точность и классификация ходов." />
   <meta property="og:url" content="https://burgeeeer.github.io/chess-review/" />
   <meta property="og:type" content="website" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#26c2a3" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-        <path d="m9 12 2 2 4-4"/>
+      <svg class="brand-mark" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="1" y="1" width="22" height="22" fill="#141515" stroke="#A4F474" stroke-width="1.5"/>
+        <path d="M7 6h2v2h2V6h2v2h2V6h2v4l-1.5 1.5V16H17v2H7v-2h1.5v-4.5L7 10V6z" fill="#F2F5F0"/>
       </svg>
-      <span>Chess Review</span>
-      <span class="brand-sub">Stockfish 19 Full NNUE</span>
+      <span class="brand-title mono">CHESS_REVIEW</span>
+      <span class="brand-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="brand-sub mono">&lt;SF19 NNUE&gt;</span>
     </div>
 
     <form class="search-bar" id="searchForm">
       <div class="segmented" role="group" aria-label="Платформа">
-        <button type="button" class="seg-btn active" data-platform="lichess">Lichess</button>
-        <button type="button" class="seg-btn" data-platform="chesscom">Chess.com</button>
+        <button type="button" class="seg-btn active" data-platform="lichess" aria-pressed="true">Lichess</button>
+        <button type="button" class="seg-btn" data-platform="chesscom" aria-pressed="false">Chess.com</button>
       </div>
-      <input class="input" id="usernameInput" type="text" placeholder="Никнейм игрока (например, DrNykterstein)" autocomplete="off" />
-      <button type="submit" class="btn btn-primary" id="searchBtn">Найти партии</button>
-      <button type="button" class="btn" id="openPgnBtn">Вставить PGN</button>
-      <button type="button" class="btn" id="btnLab" title="Создать партию или расставить FEN">Лаборатория</button>
-      <select class="select" id="depthSelect" title="Режим анализа">
-        <option value="10">Быстро</option>
-        <option value="14" selected>Стандартно</option>
-        <option value="18">Глубоко</option>
-      </select>
-      <select class="select" id="langSelect" title="Язык">
-        <option value="ru">RU</option>
-        <option value="en">EN</option>
-      </select>
+      <div class="search-pair">
+        <input class="input" id="usernameInput" type="text" placeholder="Никнейм (напр. DrNykterstein)" aria-label="Никнейм игрока" autocomplete="off" />
+        <button type="submit" class="btn btn-primary" id="searchBtn">Найти</button>
+      </div>
+      <div class="tool-group">
+        <button type="button" class="btn" id="openPgnBtn">PGN</button>
+        <button type="button" class="btn" id="btnLab" title="Создать партию или расставить FEN">Лаборатория</button>
+        <select class="select mono" id="depthSelect" title="Режим анализа" aria-label="Режим анализа">
+          <option value="10">Быстро</option>
+          <option value="14" selected>Стандартно</option>
+          <option value="18">Глубоко</option>
+        </select>
+        <select class="select mono" id="langSelect" title="Язык" aria-label="Язык">
+          <option value="ru">RU</option>
+          <option value="en">EN</option>
+        </select>
+      </div>
     </form>
   </header>
 
@@ -64,7 +69,7 @@
       </div>
 
       <div class="board-stage">
-        <div class="eval-bar" id="evalBar">
+        <div class="eval-bar" id="evalBar" aria-label="Оценка позиции">
           <div class="eval-bar-fill" id="evalBarFill"></div>
           <span class="eval-bar-label top mono" id="evalTop"></span>
           <span class="eval-bar-label bottom mono" id="evalBottom">0.0</span>
@@ -76,7 +81,7 @@
         </div>
       </div>
 
-      <div class="player-strip">
+      <div class="player-strip player-strip-bottom">
         <div class="player-name" id="bottomPlayer">
           <span class="swatch swatch-w" id="bottomSwatch"></span>
           <span id="bottomName">Белые</span>
@@ -84,14 +89,14 @@
         </div>
         <div class="controls-bar">
           <div class="nav-btns">
-            <button type="button" class="btn btn-icon mono" id="btnFirst" title="В начало (Home)">|&lt;</button>
-            <button type="button" class="btn btn-icon mono" id="btnPrev" title="Назад (&larr;)">&lt;</button>
-            <button type="button" class="btn btn-icon mono" id="btnNext" title="Вперёд (&rarr;)">&gt;</button>
-            <button type="button" class="btn btn-icon mono" id="btnLast" title="В конец (End)">&gt;|</button>
+            <button type="button" class="btn btn-icon mono" id="btnFirst" title="В начало (Home)" aria-label="В начало">|&lt;</button>
+            <button type="button" class="btn btn-icon mono" id="btnPrev" title="Назад (&larr;)" aria-label="Предыдущий ход">&lt;</button>
+            <button type="button" class="btn btn-icon mono" id="btnNext" title="Вперёд (&rarr;)" aria-label="Следующий ход">&gt;</button>
+            <button type="button" class="btn btn-icon mono" id="btnLast" title="В конец (End)" aria-label="В конец">&gt;|</button>
           </div>
           <div class="nav-btns">
-            <button type="button" class="btn" id="btnCopyPgn" title="Скопировать PGN партии">PGN</button>
-            <button type="button" class="btn" id="btnSavePng" title="Скачать PNG текущей позиции">PNG</button>
+            <button type="button" class="btn mono" id="btnCopyPgn" title="Скопировать PGN партии">PGN</button>
+            <button type="button" class="btn mono" id="btnSavePng" title="Скачать PNG текущей позиции">PNG</button>
             <button type="button" class="btn" id="btnMakeVideo" title="Записать видео партии (WebM)">Видео</button>
             <button type="button" class="btn" id="btnFlip" title="Перевернуть доску (F)">Перевернуть</button>
           </div>
@@ -102,16 +107,16 @@
     <section class="side-col">
       <div class="card" id="gamesCard">
         <div class="card-head">
-          <span class="card-title" id="gamesTitle">Партии игрока</span>
-          <span class="muted" id="gamesStatus">Введите никнейм или вставьте PGN</span>
+          <span class="card-title mono"><span class="title-mark" aria-hidden="true"></span><span id="gamesTitle">ПАРТИИ ИГРОКА</span></span>
+          <span class="muted mono" id="gamesStatus">ВВЕДИТЕ НИКНЕЙМ ИЛИ PGN</span>
         </div>
         <div class="games-list" id="gamesList"></div>
       </div>
 
       <div class="card" id="reviewCard">
         <div class="card-head">
-          <span class="card-title">Обзор партии (Game Review)</span>
-          <div style="display:flex;gap:6px;">
+          <span class="card-title mono"><span class="title-mark" aria-hidden="true"></span><span>ОБЗОР ПАРТИИ</span></span>
+          <div class="head-actions">
             <button type="button" class="btn btn-primary" id="analyzeBtn" disabled>Анализировать</button>
             <button type="button" class="btn hidden" id="cancelBtn">Стоп</button>
           </div>
@@ -120,8 +125,14 @@
         <div id="openingBanner" class="opening-banner hidden"></div>
         <div id="sandboxBar" class="sandbox-bar hidden"></div>
 
-        <div id="reviewEmpty" class="muted">
-          Выберите партию из списка или вставьте PGN, чтобы получить классификацию ходов, точность и объяснения от Stockfish 19.
+        <div id="reviewEmpty" class="empty-panel">
+          <p class="muted" id="reviewEmptyText">
+            Выберите партию, загрузите PGN или откройте пример для разбора ходов, точности и ошибок в Stockfish 19 Full NNUE.
+          </p>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" id="demoBtn">&lt;Пример партии&gt;</button>
+            <button type="button" class="btn" id="emptyPgnBtn">Вставить PGN</button>
+          </div>
         </div>
 
         <div id="reviewProgress" class="progress-wrap hidden">
@@ -153,15 +164,17 @@
     </section>
   </main>
 
-  <div class="modal-backdrop hidden" id="pgnModal">
+  <div class="modal-backdrop hidden" id="pgnModal" role="dialog" aria-modal="true" aria-labelledby="pgnModalTitle">
     <div class="modal">
-      <div class="card-head" style="margin:0;">
-        <span class="card-title">Вставить PGN партии</span>
-        <button type="button" class="btn" id="closePgnBtn">Закрыть</button>
+      <div class="card-head">
+        <span class="card-title mono" id="pgnModalTitle"><span class="title-mark" aria-hidden="true"></span><span>ВСТАВИТЬ PGN ПАРТИИ</span></span>
+        <button type="button" class="btn btn-sm" id="closePgnBtn">Закрыть</button>
       </div>
-      <textarea class="textarea" id="pgnInput" placeholder="[Event &quot;...&quot;]&#10;1. e4 e5 2. Nf3 Nc6 ..."></textarea>
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <button type="button" class="btn btn-primary" id="loadPgnBtn">Загрузить и анализировать</button>
+      <div class="modal-body">
+        <textarea class="textarea" id="pgnInput" placeholder="[Event &quot;...&quot;]&#10;1. e4 e5 2. Nf3 Nc6 ..."></textarea>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-primary" id="loadPgnBtn">Загрузить и анализировать</button>
+        </div>
       </div>
     </div>
   </div>

@@ -15,7 +15,7 @@ test('only forwards public archive paths to Chess.com, without credentials', asy
   assert.deepEqual(await response.json(), { archives: [] });
   const [upstream, options] = fetch.mock.calls[0].arguments;
   assert.equal(upstream, 'https://api.chess.com/pub/player/hikaru/games/archives');
-  assert.equal(options.redirect, 'error');
+  assert.equal(options.redirect, 'manual');
   assert.equal(new Headers(options.headers).get('Cookie'), null);
 });
 
@@ -24,4 +24,18 @@ test('does not serve a Cloudflare challenge as an archive', async (t) => {
     status: 403, headers: { 'Content-Type': 'text/html' },
   }));
   assert.equal((await worker.fetch(new Request(url))).status, 502);
+});
+
+test('monthly response retains only the latest 20 completed standard games with compact PGNs', async (t) => {
+  const games = Array.from({ length: 21 }, (_, i) => ({
+    uuid: String(i), rules: 'chess', end_time: i + 1, pgn: '1. e4 {[%clk 0:05:00]} e5 1-0', unused: 'discard',
+  }));
+  games.push({ rules: 'chess', pgn: '*' }, { rules: 'chess960', pgn: '1-0', end_time: 22 });
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ games }));
+  const response = await worker.fetch(new Request(url.replace(/\/archives$/, '/2026/12')));
+  const data = await response.json();
+  assert.equal(data.games.length, 20);
+  assert.equal(data.games[0].uuid, '1');
+  assert.equal(data.games[0].pgn, '1. e4 e5 1-0');
+  assert.equal(data.games[0].unused, undefined);
 });

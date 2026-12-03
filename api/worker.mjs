@@ -16,17 +16,30 @@ export default {
     try {
       const upstream = await fetch(`https://api.chess.com${url.pathname}`, {
         headers: { Accept: 'application/json', 'User-Agent': 'ChessReview/1.0 (https://github.com/burgeeeer/chess-review)' },
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(8000),
       });
       if (!upstream.ok || !/^application\/json\b/i.test(upstream.headers.get('Content-Type') || '')) {
         await upstream.body?.cancel();
         if (upstream.status === 404) return error(404, 'Archive not found');
         if (upstream.status === 429) return error(429, 'Chess.com rate limit');
-        return error(502, 'Chess.com archive unavailable');
+        return error(502, upstream.headers.get('cf-mitigated') === 'challenge'
+          ? 'Chess.com returned a Cloudflare challenge'
+          : `Chess.com did not return an archive (HTTP ${upstream.status})`);
       }
-      return new Response(upstream.body, { headers: { ...headers, 'Cache-Control': 'public, max-age=300' } });
-    } catch {
+      const data = await upstream.json();
+      if (url.pathname.endsWith('/archives') && Array.isArray(data.archives)) {
+        return Response.json({ archives: data.archives }, { headers: { ...headers, 'Cache-Control': 'public, max-age=300' } });
+      }
+      if (!Array.isArray(data.games)) return error(502, 'Invalid Chess.com archive');
+      const games = data.games.filter(g => g.rules === 'chess' && g.end_time > 0 && g.pgn).slice(-20)
+        .map(({ uuid, rules, url, end_time, time_class, time_control, white, black, pgn }) => ({
+          uuid, rules, url, end_time, time_class, time_control, white, black,
+          pgn: pgn.replace(/\s*\{\s*\[%clk [\d:.]+\]\s*\}/g, ''),
+        }));
+      return Response.json({ games }, { headers: { ...headers, 'Cache-Control': 'public, max-age=300' } });
+    } catch (err) {
+      console.warn('Chess.com archive fetch failed:', err.name, err.message);
       return error(502, 'Chess.com archive unavailable');
     }
   },

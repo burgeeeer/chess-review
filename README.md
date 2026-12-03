@@ -38,7 +38,7 @@ No account, installation, or server is required. Analysis runs in your browser.
 
 ### Mobile Chess.com search
 
-GitHub Pages cannot fetch archives on the server. For networks where direct browser access to the Chess.com API fails, the site supports an optional archive backend (no browser extension needed):
+GitHub Pages cannot fetch archives on the server. The public site uses a Cloudflare Worker as a fallback when direct browser access to the Chess.com API fails. No browser extension is needed for this fallback. To use a different backend on another deployment:
 
 1. From this repository, run `npx wrangler deploy` with access to a Cloudflare account. The Worker accepts only Chess.com public archive requests and does not receive Chess.com login credentials.
 2. In the GitHub repository settings, add an Actions **variable** named `CHESSCOM_API_ORIGIN` with the deployed HTTPS origin (no path).

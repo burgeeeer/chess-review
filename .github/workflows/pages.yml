@@ -30,9 +30,9 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
-      - name: Configure optional Chess.com archive API
+      - name: Configure Chess.com archive API
         env:
-          CHESSCOM_API_ORIGIN: ${{ vars.CHESSCOM_API_ORIGIN }}
+          CHESSCOM_API_ORIGIN: ${{ vars.CHESSCOM_API_ORIGIN || 'https://chess-review-api.9wer-00-ty9.workers.dev' }}
         run: node scripts/configure-pages.mjs
 
       - name: Upload website

@@ -36,6 +36,16 @@ A browser-based chess review tool powered by Stockfish 19. Find mistakes, unders
 
 No account, installation, or server is required. Analysis runs in your browser.
 
+### Mobile Chess.com search
+
+GitHub Pages cannot fetch archives on the server. For networks where direct browser access to the Chess.com API fails, the site supports an optional archive backend (no browser extension needed):
+
+1. From this repository, run `npx wrangler deploy` with access to a Cloudflare account. The Worker accepts only Chess.com public archive requests and does not receive Chess.com login credentials.
+2. In the GitHub repository settings, add an Actions **variable** named `CHESSCOM_API_ORIGIN` with the deployed HTTPS origin (no path).
+3. Run **Deploy Chess Review to GitHub Pages** again. Test Chess.com username search on a phone using mobile data.
+
+Without this configuration, a phone can still import a PGN from a completed game, but username search depends on direct access to the public API.
+
 ### Quick start
 
 1. Open the live website.

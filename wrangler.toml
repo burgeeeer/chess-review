@@ -1,0 +1,3 @@
+name = "chess-review-api"
+main = "api/worker.mjs"
+compatibility_date = "2025-01-01"

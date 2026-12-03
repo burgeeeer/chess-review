@@ -7,7 +7,7 @@ const app = await readFile(new URL('../web/app.js', import.meta.url), 'utf8');
 const base = 'https://api.chess.com/pub/player/hikaru/games';
 const origin = 'https://burgeeeer.github.io';
 
-function setup({ fetch, relay }) {
+function setup({ fetch, relay, serverOrigin = '' }) {
   const window = new EventTarget();
   window.location = { origin };
   window.postMessage = (request, target) => {
@@ -23,9 +23,24 @@ function setup({ fetch, relay }) {
   const client = app.slice(app.indexOf('  let extRequestId'), app.indexOf('  async function fetchLichessGamesStatic'));
   const search = app.slice(app.indexOf('  async function fetchChessComGamesStatic'), app.indexOf('  async function fetchExplorerPosition'));
   return vm.runInNewContext(`${client}\n${search}\nfetchChessComGamesStatic`, {
-    window, fetch, AbortSignal, setTimeout, clearTimeout,
+    window, fetch, URL, AbortSignal, setTimeout, clearTimeout,
+    document: { querySelector: () => ({ content: serverOrigin }) },
   });
 }
+
+test('search works without an extension when the archive server is configured', async () => {
+  const serverOrigin = 'https://archive.test';
+  const urls = [];
+  const search = setup({ serverOrigin, fetch: async (url) => {
+    urls.push(url);
+    if (url.startsWith('https://api.chess.com')) throw new TypeError('Failed to fetch');
+    return Response.json(url.endsWith('/archives') ? { archives: [`${base}/2026/01`] }
+      : { games: [{ rules: 'chess', pgn: 'finished', end_time: 100 }] });
+  } });
+  assert.equal((await search('hikaru')).length, 1);
+  const path = '/pub/player/hikaru/games';
+  assert.deepEqual(urls, [`${base}/archives`, `${serverOrigin}${path}/archives`, `${serverOrigin}${path}/2026/01`]);
+});
 
 test('direct search only returns completed standard games', async () => {
   const urls = [];

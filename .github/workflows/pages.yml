@@ -30,6 +30,11 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
+      - name: Configure optional Chess.com archive API
+        env:
+          CHESSCOM_API_ORIGIN: ${{ vars.CHESSCOM_API_ORIGIN }}
+        run: node scripts/configure-pages.mjs
+
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:

@@ -171,18 +171,31 @@
   }
 
   function createChessComClient() {
-    let useExtension = false;
+    const serverOrigin = document.querySelector('meta[name="chesscom-api-origin"]')?.content;
+    let transport = 'direct';
+    async function readArchive(url) {
+      const res = await fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000) });
+      if (res.status === 403 || res.status >= 500 || res.headers.get('cf-mitigated') === 'challenge') return null;
+      return { status: res.status, data: res.ok ? await res.json() : null };
+    }
     return async (url) => {
-      if (!useExtension) {
+      if (transport === 'direct') {
         try {
-          const res = await fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000) });
-          if (res.status !== 403 && res.headers.get('cf-mitigated') !== 'challenge') {
-            return { status: res.status, data: res.ok ? await res.json() : null };
-          }
-        } catch { /* Try the companion extension on network or non-JSON responses. */ }
+          const result = await readArchive(url);
+          if (result) return result;
+        } catch { /* Try another transport on network or non-JSON responses. */ }
+        transport = 'server';
+      }
+      if (transport === 'server') {
+        if (serverOrigin) {
+          try {
+            const result = await readArchive(`${serverOrigin}${new URL(url).pathname}`);
+            if (result) return result;
+          } catch { /* The desktop extension may still be available. */ }
+        }
         const pong = await extRequest('PING', 'PONG', {}, 1000);
-        if (!pong) throw new Error('Не удалось подключиться к Chess.com API. Обновите и включите расширение «Chess.com Без ВПН» (1.2.2 или новее) либо вставьте PGN вручную.');
-        useExtension = true;
+        if (!pong) throw new Error('Не удалось загрузить архив Chess.com. Попробуйте позже или импортируйте PGN из завершённой партии.');
+        transport = 'extension';
       }
       const result = await extRequest('CHESSCOM_FETCH', 'CHESSCOM_FETCH_RESULT', { url }, 22000);
       if (Number.isInteger(result?.status)) return result;

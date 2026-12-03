@@ -1345,6 +1345,14 @@
       ctx.fillStyle = cat.color;
       ctx.fillText(moveLabel, boardX + boardSize, boardY + boardSize + footerH / 2);
     }
+
+    // Watermark: CHESS-REVIEW in bottom right corner
+    const wmFontSize = Math.round(width * 0.018);
+    ctx.font = `700 ${wmFontSize}px "JetBrains Mono", Consolas, monospace`;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = 'rgba(164, 244, 116, 0.7)';
+    ctx.fillText('CHESS-REVIEW', width - padX, height - padX * 0.5);
   }
 
   function triggerDownload(blob, filename) {
@@ -1361,8 +1369,8 @@
   async function savePositionPng() {
     const assets = await ensureCanvasAssets();
     const canvas = document.createElement('canvas');
-    canvas.width = 1080;
-    canvas.height = 1200;
+    canvas.width = 1920;
+    canvas.height = 2160;
     const ctx = canvas.getContext('2d');
     renderFrameToCanvas(ctx, canvas.width, canvas.height, state.ply, assets);
     canvas.toBlob((blob) => {
@@ -1385,14 +1393,14 @@
     try {
       const assets = await ensureCanvasAssets();
       const canvas = document.createElement('canvas');
-      canvas.width = 1080;
-      canvas.height = 1200;
+      canvas.width = 1920;
+      canvas.height = 2160;
       const ctx = canvas.getContext('2d');
 
       const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
         .find((m) => MediaRecorder.isTypeSupported(m)) || '';
       const stream = canvas.captureStream(60);
-      const opts = { videoBitsPerSecond: 6000000 };
+      const opts = { videoBitsPerSecond: 12000000 }; // 12 Mbps for better quality
       if (mime) opts.mimeType = mime;
       const recorder = new MediaRecorder(stream, opts);
       const chunks = [];

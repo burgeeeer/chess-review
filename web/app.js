@@ -149,6 +149,49 @@
     finally { clearTimeout(timer); }
   }
 
+  let extRequestId = 0;
+  function extRequest(type, expectedType, payload, timeoutMs) {
+    return new Promise((resolve) => {
+      const reqId = ++extRequestId;
+      const origin = window.location.origin;
+      function finish(data) {
+        clearTimeout(timer);
+        window.removeEventListener('message', onMessage);
+        resolve(data);
+      }
+      function onMessage(event) {
+        const data = event.data;
+        if (event.source === window && event.origin === origin && data?.source === 'chess-rf-extension' &&
+            data.type === expectedType && data.reqId === reqId) finish(data);
+      }
+      const timer = setTimeout(() => finish(null), timeoutMs);
+      window.addEventListener('message', onMessage);
+      window.postMessage({ source: 'chess-review-page', type, reqId, ...payload }, origin);
+    });
+  }
+
+  function createChessComClient() {
+    let useExtension = false;
+    return async (url) => {
+      if (!useExtension) {
+        try {
+          const res = await fetch(url, { credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(12000) });
+          if (res.status !== 403 && res.headers.get('cf-mitigated') !== 'challenge') {
+            return { status: res.status, data: res.ok ? await res.json() : null };
+          }
+        } catch { /* Try the companion extension on network or non-JSON responses. */ }
+        const pong = await extRequest('PING', 'PONG', {}, 1000);
+        if (!pong) throw new Error('Не удалось подключиться к Chess.com API. Обновите и включите расширение «Chess.com Без ВПН» (1.2.2 или новее) либо вставьте PGN вручную.');
+        useExtension = true;
+      }
+      const result = await extRequest('CHESSCOM_FETCH', 'CHESSCOM_FETCH_RESULT', { url }, 22000);
+      if (Number.isInteger(result?.status)) return result;
+      if (result?.error === 'proxy-off') throw new Error('Нажмите «Включить Chess.com» в расширении и повторите поиск.');
+      if (result?.error === 'challenge') throw new Error('Chess.com вернул проверку Cloudflare вместо архива. Попробуйте позже или вставьте PGN вручную.');
+      throw new Error('Расширению не удалось получить архив Chess.com. Попробуйте позже или вставьте PGN вручную.');
+    };
+  }
+
   async function fetchLichessGamesStatic(username, max = 20) {
     const url = `https://lichess.org/api/games/user/${encodeURIComponent(username)}?max=${max}&pgnInJson=true&evals=1&opening=true`;
     const res = await fetchWithTimeout(url, { headers: { Accept: 'application/x-ndjson' } }, 20000);
@@ -173,22 +216,25 @@
 
   async function fetchChessComGamesStatic(username, max = 20) {
     const user = username.trim().toLowerCase();
-    const base = `https://api.chess.com/pub/player/${encodeURIComponent(user)}`;
-    const archiveRes = await fetchWithTimeout(`${base}/games/archives`, {}, 12000);
+    if (!/^[a-z0-9_-]{1,50}$/.test(user)) throw new Error('Проверьте ник игрока на Chess.com.');
+    const base = `https://api.chess.com/pub/player/${user}`;
+    const chessComFetchJson = createChessComClient();
+    const archiveRes = await chessComFetchJson(`${base}/games/archives`);
     if (archiveRes.status === 404) throw new Error('Игрок на Chess.com не найден');
-    if (!archiveRes.ok) throw new Error(`Chess.com API: HTTP ${archiveRes.status}`);
-    const archiveText = await archiveRes.text();
-    if (/^\\s*<!doctype html|^\\s*<html/i.test(archiveText)) throw new Error('Chess.com API вернул HTML вместо JSON.');
-    let archiveData; try { archiveData = JSON.parse(archiveText); } catch { throw new Error('Chess.com API вернул некорректный JSON.'); }
-    const archives = archiveData.archives || [];
+    if (archiveRes.status !== 200) throw new Error(`Chess.com API: HTTP ${archiveRes.status}`);
+    if (!Array.isArray(archiveRes.data?.archives)) throw new Error('Chess.com API вернул некорректный список архивов.');
+    const archives = archiveRes.data.archives;
     const collected = [];
     for (let i = archives.length - 1; i >= 0 && collected.length < max; i--) {
-      const res = await fetchWithTimeout(archives[i], {}, 12000);
-      if (!res.ok) continue;
-      const monthText = await res.text();
-      if (/^\\s*<!doctype html|^\\s*<html/i.test(monthText)) continue;
-      let month; try { month = JSON.parse(monthText); } catch { continue; }
-      collected.push(...(month.games || []).filter(g => g.rules === 'chess' && g.pgn).reverse());
+      const url = archives[i];
+      if (typeof url !== 'string' || !url.startsWith(`${base}/games/`) ||
+          !/^\d{4}\/(?:0[1-9]|1[0-2])$/.test(url.slice(`${base}/games/`.length))) {
+        throw new Error('Chess.com API вернул некорректную ссылку на архив.');
+      }
+      const res = await chessComFetchJson(url);
+      if (res.status !== 200) throw new Error(`Не удалось загрузить архив Chess.com: HTTP ${res.status}`);
+      if (!Array.isArray(res.data?.games)) throw new Error('Chess.com API вернул некорректный список партий.');
+      collected.push(...res.data.games.filter(g => g.rules === 'chess' && g.pgn && g.end_time > 0).reverse());
     }
     return collected.slice(0, max).map((g, idx) => {
       let winner = null;
@@ -1129,7 +1175,7 @@
     } catch (err) {
       const msg = err.name === 'AbortError' ? 'Запрос к API истёк по времени' : (err.message || 'Ошибка загрузки');
       el('gamesStatus').textContent = msg.includes('Failed to fetch')
-        ? 'API недоступно из браузера (CORS/сеть). Попробуйте PGN вручную.'
+        ? 'API недоступно из браузера. Попробуйте позже или вставьте PGN вручную.'
         : msg;
     } finally {
       el('searchBtn').disabled = false;

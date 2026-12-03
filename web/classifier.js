@@ -296,6 +296,7 @@
     const refutation = detectOppRefutation(ChessCtor, fenAfter, evAfter);
     const bestPurpose = describeBestMovePurpose(ChessCtor, fenBefore, bestUci, lang);
     const evalAfterStr = formatEvalText(evAfter);
+    const evalShift = `${formatEvalText(evBefore)} → ${evalAfterStr}`;
 
     if (isCheckmate) {
       return isRu
@@ -320,9 +321,12 @@
     }
 
     if (category === 'book') {
+      if (motifs.isCastle) return isRu ? `${san} — теоретическая рокировка: король уходит из центра.` : `${san} is a book move that takes the king out of the center.`;
+      if (motifs.isCapture) return isRu ? `Взятие ${san} соответствует дебютной теории.` : `The capture ${san} follows established opening theory.`;
+      if (motifs.isDevelopment) return isRu ? `Ход ${san} развивает фигуру на ${moveObj.to} по известной дебютной линии.` : `${san} develops to ${moveObj.to}, following a known opening line.`;
       return isRu
-        ? `Классическая теория: вы уверенно разыгрываете дебют, не теряя времени на лишние ходы.`
-        : `Solid opening theory: developing smoothly along well-tested master lines.`;
+        ? `${san} остаётся в рамках дебютной теории; оценка после хода: ${evalAfterStr}.`
+        : `${san} stays within opening theory. Evaluation: ${evalAfterStr}.`;
     }
 
     if (category === 'best' || category === 'excellent' || category === 'good') {
@@ -348,15 +352,15 @@
       }
       if (motifs.isDevelopment && ply <= 18) {
         return isRu
-          ? `Правильное развитие в дебюте — выводим лёгкую фигуру в игру и боремся за ключевые поля.`
-          : `Healthy opening development, bringing another minor piece into the game.`;
+          ? `Ход ${san} подключает к игре фигуру с ${moveObj.from}; теперь она стоит на ${moveObj.to}.`
+          : `${san} brings a minor piece into play from ${moveObj.from} to ${moveObj.to}.`;
       }
       if (motifs.isCapture) {
         const capRu = PIECE_NAMES_ACC_RU[moveObj.captured] || 'фигуру';
         const capEn = PIECE_NAMES_EN[moveObj.captured] || 'material';
         return isRu
-          ? `Своевременное взятие (${capRu}): вы улучшаете позицию и сохраняете контроль (${evalAfterStr}).`
-          : `Well-timed capture (${capEn}), keeping the position under control (${evalAfterStr}).`;
+          ? `${san} забирает ${capRu} на ${moveObj.to}. Оценка: ${evalShift}.`
+          : `${san} captures ${capEn} on ${moveObj.to}. Evaluation: ${evalShift}.`;
       }
       if (motifs.isCenterControl && ply <= 20) {
         return isRu
@@ -364,19 +368,20 @@
           : `Strong positional move, reinforcing the center and limiting counterplay.`;
       }
 
-      if (category === 'best') {
-        return isRu
-          ? `Идеальный ход по мнению движка — точнее здесь сыграть было нельзя (${evalAfterStr}).`
-          : `Top engine choice — you found the most accurate continuation here (${evalAfterStr}).`;
+      if (category === 'best' && bestSan === san && bestPurpose) {
+        return isRu ? `Stockfish выбирает ${san}, ${bestPurpose}.` : `Stockfish prefers ${san} ${bestPurpose}.`;
       }
       if (category === 'excellent') {
         return isRu
-          ? `Очень крепкий и точный ход: позиция остаётся под вашим контролем (${evalAfterStr}).`
-          : `Very accurate move, keeping the position well in hand (${evalAfterStr}).`;
+          ? `После ${san} оценка почти не меняется: ${evalShift}.`
+          : `${san} costs very little. Evaluation: ${evalShift}.`;
       }
+      if (category === 'best') return isRu
+        ? `${san} сохраняет оценку позиции: ${evalShift}.`
+        : `${san} preserves the position's evaluation: ${evalShift}.`;
       return isRu
-        ? `Надёжный, спокойный ход без лишнего риска (${evalAfterStr}).`
-        : `Solid, sensible move without taking unnecessary risks (${evalAfterStr}).`;
+        ? `${san} — приемлемое продолжение. Оценка: ${evalShift}.`
+        : `${san} is a playable continuation. Evaluation: ${evalShift}.`;
     }
 
     // Coach feedback for Inaccuracy / Mistake / Miss / Blunder
@@ -413,15 +418,14 @@
     if (refutation?.captured) {
       const lostRu = PIECE_NAMES_ACC_RU[refutation.captured] || 'материал';
       const lostEn = PIECE_NAMES_EN[refutation.captured] || 'material';
-      const lostNomRu = PIECE_NAMES_NOM_RU[refutation.captured] || 'фигура';
       if (category === 'blunder') {
         return isRu
-          ? `Обидный зевок: после ${san} ваша ${lostNomRu} остаётся под боем, и соперник забирает ${lostRu} ходом ${refutation.san}.${altBaseRu}`
+          ? `После ${san} сильнейший ответ ${refutation.san}: соперник забирает ${lostRu}. Оценка: ${evalShift}.${altBaseRu}`
           : `Costly blunder: after ${san}, you hang ${lostEn} to ${refutation.san}.${altBaseEn}`;
       }
       return isRu
-        ? `Неосторожно: ход ${san} позволяет сопернику выиграть ${lostRu} (${refutation.san}).${altBaseRu}`
-        : `Careless move: ${san} allows ${refutation.san}, winning ${lostEn}.${altBaseEn}`;
+        ? `На ${san} движок предлагает ${refutation.san} со взятием. Оценка: ${evalShift}.${altBaseRu}`
+        : `Stockfish suggests ${refutation.san} after ${san}, capturing ${lostEn}. Evaluation: ${evalShift}.${altBaseEn}`;
     }
 
     if (refutation?.isCheck) {
@@ -432,8 +436,8 @@
 
     if (category === 'inaccuracy') {
       return isRu
-        ? `Небольшая неточность: ход ${san} немного ослабляет позицию и даёт сопернику передышку.${altBaseRu}`
-        : `Slight inaccuracy: ${san} gives the opponent a bit more breathing room.${altBaseEn}`;
+        ? `Ход ${san} немного уступает лучшему продолжению (${evalShift}).${altBaseRu}`
+        : `${san} is a small step down from the best continuation (${evalShift}).${altBaseEn}`;
     }
 
     if (category === 'mistake') {

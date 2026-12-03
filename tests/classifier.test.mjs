@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import classifier from '../web/classifier.js';
+import '../web/vendor/chess.js';
 
 test('evaluation converts centipawns to readable scores', () => {
   assert.equal(classifier.formatEvalText({ cp: 125 }), '+1.3');
@@ -35,5 +36,17 @@ test('classifier exposes stable move categories', () => {
   ]);
   for (const category of classifier.CATEGORY_ORDER) {
     assert.ok(classifier.CATEGORIES[category], `missing category: ${category}`);
+  }
+});
+
+test('book comments distinguish development and captures in both languages', () => {
+  const sans = ['e4', 'd5', 'exd5', 'Nf6'];
+  const evals = Array.from({ length: sans.length + 1 }, () => ({ cp: 0, isBook: true }));
+  for (const lang of ['ru', 'en']) {
+    const { moves } = classifier.analyzeGame({ Chess: globalThis.Chess, sans, evals, lang });
+    assert.equal(moves[2].category, 'book');
+    assert.match(moves[2].comment, /exd5/);
+    assert.match(moves[3].comment, lang === 'ru' ? /развивает/ : /develops/);
+    assert.notEqual(moves[2].comment, moves[3].comment);
   }
 });

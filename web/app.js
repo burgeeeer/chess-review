@@ -1248,7 +1248,7 @@
     );
     const badgeEntries = await Promise.all(
       Object.entries(BADGES).map(([key, svg]) => new Promise((resolve) => {
-        const sizedSvg = svg.replace('<svg ', '<svg width="72" height="74" ');
+        const sizedSvg = svg.replace('<svg ', '<svg width="256" height="263" ');
         const url = URL.createObjectURL(new Blob([sizedSvg], { type: 'image/svg+xml;charset=utf-8' }));
         const img = new Image();
         img.onload = () => { URL.revokeObjectURL(url); resolve([key, img]); };
@@ -1263,24 +1263,51 @@
     return pieceImagesCache;
   }
 
-  function renderFrameToCanvas(ctx, width, height, ply, assets) {
-    const padX = Math.round(width * 0.035);
-    const headerH = Math.round(height * 0.055);
-    const footerH = Math.round(height * 0.055);
-    const boardSize = Math.min(width - padX * 2, height - headerH - footerH);
+  function renderFrameToCanvas(ctx, width, height, ply, assets, state) {
+    const u = width / 1000;
+    const padX = 54 * u;
+    const boardSize = width - padX * 2;
     const boardX = Math.round((width - boardSize) / 2);
-    const boardY = headerH;
+    const boardY = 174 * u;
+    const boardBottom = boardY + boardSize;
     const sqSize = boardSize / 8;
-    const fontSize = Math.round(width * 0.022);
+    const isRu = state.lang === 'ru';
+    const mono = '"JetBrains Mono", Consolas, monospace';
+    const sans = '"Plus Jakarta Sans", "Segoe UI", sans-serif';
+    const ink = '#f2f5f0', muted = '#aeb7ac', accent = '#a4f474';
+    function text(value, x, y, size, color = ink, align = 'left', maxWidth = boardSize, font = sans) {
+      ctx.font = `700 ${size * u}px ${font}`;
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      let label = String(value);
+      if (ctx.measureText(label).width > maxWidth) {
+        while (label.length && ctx.measureText(`${label}…`).width > maxWidth) label = label.slice(0, -1);
+        label += '…';
+      }
+      ctx.fillText(label, x, y);
+    }
+    function line(x, y, w, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, Math.max(1, u));
+    }
 
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#141515';
     ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#1e211f';
+    for (let x = 0; x < width; x += 32 * u) ctx.fillRect(Math.round(x), 0, u, height);
+    for (let y = 0; y < height; y += 32 * u) ctx.fillRect(0, Math.round(y), width, u);
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, 0, width, 4 * u);
+    text('CHESS REVIEW', boardX, 68 * u, 43, accent, 'left', boardSize * 0.68, mono);
+    text(isRu ? 'РАЗБОР ПАРТИИ' : 'GAME REVIEW', width - boardX, 68 * u, 18, muted, 'right', boardSize * 0.31, mono);
+    line(boardX, 107 * u, boardSize, '#434b44');
 
     const g = state.activeGame;
-    const wName = g?.white?.name || 'Белые';
-    const bName = g?.black?.name || 'Чёрные';
+    const wName = g?.white?.name || (isRu ? 'Белые' : 'White');
+    const bName = g?.black?.name || (isRu ? 'Чёрные' : 'Black');
     const wRat = g?.white?.rating ? ` (${g.white.rating})` : '';
     const bRat = g?.black?.rating ? ` (${g.black.rating})` : '';
     const topLabel = state.flipped ? `${wName}${wRat}` : `${bName}${bRat}`;
@@ -1292,16 +1319,16 @@
       : (ply === 0 && state.review?.moves[0] ? state.review.moves[0].evalBefore : { cp: 0, mate: null });
     const evalTxt = state.review ? C.formatEvalText(ev) : '';
 
-    ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-    ctx.fillStyle = '#f2f5f0';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText(topLabel, boardX, headerH / 2);
-    if (evalTxt) {
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#a4f474';
-      ctx.fillText(evalTxt, boardX + boardSize, headerH / 2);
-    }
+    const player = (label, y, white) => {
+      ctx.fillStyle = white ? ink : '#303730';
+      ctx.fillRect(boardX, y - 8 * u, 16 * u, 16 * u);
+      ctx.strokeStyle = muted;
+      ctx.lineWidth = u;
+      ctx.strokeRect(boardX, y - 8 * u, 16 * u, 16 * u);
+      text(label, boardX + 28 * u, y, 27, ink, 'left', boardSize * 0.62);
+    };
+    player(topLabel, 141 * u, state.flipped);
+    if (evalTxt) text(`SF19  ${evalTxt}`, width - boardX, 141 * u, 24, accent, 'right', boardSize * 0.3, mono);
 
     const fen = state.fens[ply] || new ChessCtor().fen();
     const chess = new ChessCtor(fen);
@@ -1339,6 +1366,9 @@
           const img = assets.pieces[`${piece.color}${piece.type}`];
           if (img) ctx.drawImage(img, x + sqSize * 0.05, y + sqSize * 0.05, sqSize * 0.9, sqSize * 0.9);
         }
+        const coordInk = isLight ? '#303e30' : '#f2f5f0';
+        if (c === 0) text(String(8 - bRow), x + 5 * u, y + 9 * u, 13, coordInk, 'left', sqSize, mono);
+        if (r === 7) text(sqName[0], x + sqSize - 5 * u, y + sqSize - 9 * u, 13, coordInk, 'right', sqSize, mono);
       }
     }
 
@@ -1389,29 +1419,38 @@
       }
     }
 
-    // Footer: bottom player + move info
-    ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-    ctx.fillStyle = '#ecebe7';
-    ctx.textAlign = 'left';
+    // Keep attribution inside a board-only crop without covering the pieces.
+    const markY = boardY + boardSize / 2;
+    ctx.save();
+    ctx.font = `700 ${13 * u}px ${mono}`;
+    ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(botLabel, boardX, boardY + boardSize + footerH / 2);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2 * u;
+    ctx.strokeStyle = 'rgba(20, 21, 21, 0.32)';
+    ctx.fillStyle = 'rgba(242, 245, 240, 0.58)';
+    ctx.strokeText('chess-review', width / 2, markY);
+    ctx.fillText('chess-review', width / 2, markY);
+    ctx.restore();
 
-    if (curMove) {
-      const cat = C.CATEGORIES[curMove.category];
-      const prefix = curMove.color === 'w' ? `${curMove.moveNumber}.` : `${curMove.moveNumber}...`;
-      const moveLabel = `${prefix} ${curMove.san} (${state.lang === 'ru' ? cat.labelRu : cat.labelEn})`;
-      ctx.textAlign = 'right';
-      ctx.fillStyle = cat.color;
-      ctx.fillText(moveLabel, boardX + boardSize, boardY + boardSize + footerH / 2);
+    player(botLabel, boardBottom + 34 * u, !state.flipped);
+    const cat = C.CATEGORIES[curMove?.category];
+    if (ply > 0 && state.sans[ply - 1]) {
+      const label = `${Math.ceil(ply / 2)}${ply % 2 ? '.' : '...'} ${state.sans[ply - 1]}${cat ? `  /  ${isRu ? cat.labelRu : cat.labelEn}` : ''}`;
+      text(label, width - boardX, boardBottom + 34 * u, 22, cat?.color || ink, 'right', boardSize * 0.34, mono);
     }
-
-    // Watermark: CHESS-REVIEW in bottom right corner
-    const wmFontSize = Math.round(width * 0.018);
-    ctx.font = `700 ${wmFontSize}px "JetBrains Mono", Consolas, monospace`;
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'bottom';
-    ctx.fillStyle = 'rgba(164, 244, 116, 0.7)';
-    ctx.fillText('CHESS-REVIEW', width - padX, height - padX * 0.5);
+    line(boardX, height - 98 * u, boardSize, '#434b44');
+    const caption = curMove?.comment || [g?.speed === 'Saved' ? '' : g?.speed, g?.timeControl].filter(Boolean).join(' · ');
+    if (caption) {
+      ctx.font = `700 ${21 * u}px ${sans}`;
+      const words = caption.split(/\s+/);
+      let first = words.shift();
+      while (words.length && ctx.measureText(`${first} ${words[0]}`).width <= boardSize) first += ` ${words.shift()}`;
+      text(first, boardX, height - 81 * u, 21);
+      if (words.length) text(words.join(' '), boardX, height - 55 * u, 21);
+    }
+    text('burgeeeer.github.io/chess-review', boardX, height - 23 * u, 16, accent, 'left', boardSize * 0.8, mono);
+    text(`${ply} / ${Math.max(0, state.fens.length - 1)}`, width - boardX, height - 23 * u, 16, muted, 'right', boardSize * 0.18, mono);
   }
 
   function triggerDownload(blob, filename) {
@@ -1426,14 +1465,15 @@
   }
 
   async function savePositionPng() {
+    const snapshot = { ...state };
     const assets = await ensureCanvasAssets();
     const canvas = document.createElement('canvas');
-    canvas.width = 1920;
-    canvas.height = 2160;
+    canvas.width = 2400;
+    canvas.height = 3000;
     const ctx = canvas.getContext('2d');
-    renderFrameToCanvas(ctx, canvas.width, canvas.height, state.ply, assets);
+    renderFrameToCanvas(ctx, canvas.width, canvas.height, snapshot.ply, assets, snapshot);
     canvas.toBlob((blob) => {
-      if (blob) triggerDownload(blob, `chess-position-ply-${state.ply}.png`);
+      if (blob) triggerDownload(blob, `chess-review-ply-${snapshot.ply}.png`);
     }, 'image/png');
   }
 
@@ -1443,51 +1483,74 @@
       videoCancelFlag = true;
       return;
     }
-    if (!state.fens.length || typeof MediaRecorder === 'undefined') return;
+    if (!state.fens.length) return;
 
+    const snapshot = { ...state };
+    const isRu = snapshot.lang === 'ru';
+    const originalLabel = btn.textContent;
     videoRecording = true;
     videoCancelFlag = false;
-    btn.textContent = 'Стоп...';
+    btn.textContent = isRu ? 'Стоп…' : 'Stop…';
 
+    let stream, recorder;
     try {
+      if (typeof MediaRecorder === 'undefined') throw new Error('MediaRecorder unavailable');
       const assets = await ensureCanvasAssets();
+      if (videoCancelFlag) return;
       const canvas = document.createElement('canvas');
       canvas.width = 1920;
-      canvas.height = 2160;
+      canvas.height = 2400;
       const ctx = canvas.getContext('2d');
 
-      const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+      const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
         .find((m) => MediaRecorder.isTypeSupported(m)) || '';
-      const stream = canvas.captureStream(60);
-      const opts = { videoBitsPerSecond: 12000000 }; // 12 Mbps for better quality
+      stream = canvas.captureStream(30);
+      const opts = { videoBitsPerSecond: 18000000 };
       if (mime) opts.mimeType = mime;
-      const recorder = new MediaRecorder(stream, opts);
+      recorder = new MediaRecorder(stream, opts);
       const chunks = [];
       recorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
 
-      const stopped = new Promise((resolve) => { recorder.onstop = resolve; });
+      let recordingError;
+      const stopped = new Promise((resolve) => {
+        recorder.onstop = resolve;
+        recorder.onerror = (event) => { recordingError = event.error || new Error('Recording failed'); resolve(); };
+      });
       recorder.start(100);
 
-      for (let i = 0; i < state.fens.length; i++) {
-        if (videoCancelFlag) break;
-        btn.textContent = `Видео ${i + 1}/${state.fens.length}`;
-        renderFrameToCanvas(ctx, canvas.width, canvas.height, i, assets);
-        const cat = i > 0 && state.review ? state.review.moves[i - 1]?.category : null;
-        const holdMs = ['brilliant', 'great', 'blunder'].includes(cat) || i === state.fens.length - 1 ? 950 : 520;
-        await new Promise((r) => setTimeout(r, holdMs));
+      const last = snapshot.fens.length - 1;
+      for (let i = 0; i <= last; i++) {
+        if (videoCancelFlag || recordingError) break;
+        btn.textContent = `${isRu ? 'Видео' : 'Video'} ${i + 1}/${last + 1}`;
+        const cat = snapshot.review?.moves[i - 1]?.category;
+        const holdMs = i === 0 || i === last ? 1200 : ['brilliant', 'great', 'miss', 'mistake', 'blunder'].includes(cat) ? 1050 : 550;
+        renderFrameToCanvas(ctx, canvas.width, canvas.height, i, assets, snapshot);
+        await new Promise((r) => setTimeout(r, holdMs - (i === last ? 150 : 0)));
+        if (i === last && !videoCancelFlag && !recordingError) {
+          renderFrameToCanvas(ctx, canvas.width, canvas.height, i, assets, snapshot);
+          await new Promise((r) => setTimeout(r, 150));
+        }
       }
 
-      recorder.stop();
+      if (recorder.state !== 'inactive') recorder.stop();
       await stopped;
+      if (recordingError) throw recordingError;
 
-      if (!videoCancelFlag && chunks.length) {
-        const blob = new Blob(chunks, { type: mime || 'video/webm' });
-        triggerDownload(blob, `chess-game-${Date.now()}.webm`);
+      if (!videoCancelFlag) {
+        if (!chunks.length) throw new Error('Empty recording');
+        const type = recorder.mimeType || chunks[0].type || mime || 'video/webm';
+        const blob = new Blob(chunks, { type });
+        triggerDownload(blob, `chess-review-${Date.now()}.${type.startsWith('video/mp4') ? 'mp4' : 'webm'}`);
       }
+    } catch (err) {
+      console.warn('Video export failed:', err);
+      if (!videoCancelFlag) window.alert(isRu ? 'Не удалось записать видео в этом браузере.' : 'This browser could not record the video.');
     } finally {
+      if (recorder && recorder.state !== 'inactive') recorder.stop();
+      stream?.getTracks().forEach(track => track.stop());
       videoRecording = false;
       videoCancelFlag = false;
-      btn.textContent = 'Видео';
+      btn.textContent = originalLabel;
     }
   }
 

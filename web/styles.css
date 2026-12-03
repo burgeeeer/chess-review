@@ -17,6 +17,17 @@
   --sq-last-dark: #9eb948;
 }
 
+.site-help {
+  max-width: 72ch;
+  margin: 32px auto;
+  padding: 16px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.site-help h1 { color: var(--text); font-size: 1.35rem; margin: 0; }
+.site-help a { color: var(--accent); }
+
 * {
   box-sizing: border-box;
 }

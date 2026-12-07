@@ -218,10 +218,9 @@
     if (/^\s*<!doctype html|^\s*<html/i.test(raw)) throw new Error('Lichess вернул HTML вместо PGN/JSON. API недоступно или запрос блокируется.');
     const records = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => { try { return JSON.parse(line); } catch { throw new Error('Некорректный ответ Lichess API'); } });
     return records
-      .filter(g => ['standard', 'chess960', 'atomic'].includes(g.variant || 'standard'))
       .map(g => {
         const w = g.players?.white, b = g.players?.black;
-        const variant = g.variant === 'chess960' ? 'chess960' : g.variant === 'atomic' ? 'atomic' : 'standard';
+        const variant = V.normalizeVariant(g.variant || 'standard');
         return {
           id: `lichess_${g.id}`, platform: 'lichess', url: `https://lichess.org/${g.id}`,
           variant,
@@ -245,6 +244,7 @@
     if (archiveRes.status !== 200) throw new Error(`Chess.com API: HTTP ${archiveRes.status}`);
     if (!Array.isArray(archiveRes.data?.archives)) throw new Error('Chess.com API вернул некорректный список архивов.');
     const archives = archiveRes.data.archives;
+    const supportedRules = new Set(['chess', 'chess960', 'crazyhouse', 'kingofthehill', 'threecheck', 'oddschess', 'atomic']);
     const collected = [];
     for (let i = archives.length - 1; i >= 0 && collected.length < max; i--) {
       const url = archives[i];
@@ -255,12 +255,18 @@
       const res = await chessComFetchJson(url);
       if (res.status !== 200) throw new Error(`Не удалось загрузить архив Chess.com: HTTP ${res.status}`);
       if (!Array.isArray(res.data?.games)) throw new Error('Chess.com API вернул некорректный список партий.');
-      collected.push(...res.data.games.filter(g => (g.rules === 'chess' || g.rules === 'chess960' || g.rules === 'atomic') && g.pgn && g.end_time > 0).reverse());
+      collected.push(...res.data.games.filter(g => supportedRules.has(g.rules) && g.pgn && g.end_time > 0).reverse());
     }
     return collected.slice(0, max).map((g, idx) => {
       let winner = null;
       if (g.white?.result === 'win') winner = 'white'; else if (g.black?.result === 'win') winner = 'black';
-      const variant = g.rules === 'chess960' ? 'chess960' : g.rules === 'atomic' ? 'atomic' : 'standard';
+      const rawRule = g.rules === 'oddschess' ? 'standard' : g.rules;
+      const variant = rawRule === 'chess960' ? 'chess960'
+        : rawRule === 'crazyhouse' ? 'crazyhouse'
+        : rawRule === 'kingofthehill' ? 'kingOfTheHill'
+        : rawRule === 'threecheck' ? 'threeCheck'
+        : rawRule === 'atomic' ? 'atomic'
+        : 'standard';
       return {
         id: `chesscom_${g.uuid || idx}_${g.end_time || 0}`, platform: 'chesscom', url: g.url || '',
         variant,
@@ -334,8 +340,8 @@
   }
 
   function evaluateFen(engine, fen, depth, variant = 'standard') {
-    if (variant === 'atomic') {
-      return Promise.resolve(V.evaluateAtomic(fen, depth));
+    if (variant !== 'standard' && variant !== 'chess960') {
+      return Promise.resolve(V.evaluateVariant(variant, fen, depth));
     }
     return new Promise((resolve) => {
       const want960 = variant === 'chess960';
@@ -440,7 +446,7 @@
       el('bottomRating').textContent = wRat;
     }
 
-    const variantLabel = state.variant === 'chess960' ? 'Chess960' : state.variant === 'atomic' ? (state.lang === 'ru' ? 'Атомные' : 'Atomic') : '';
+    const variantLabel = state.variant !== 'standard' ? V.getVariantLabel(state.variant, state.lang) : '';
     el('gameMetaTop').textContent = g ? [variantLabel, g.speed, g.timeControl].filter(Boolean).join(' · ') : '';
     renderOpeningBanner();
   }
@@ -494,7 +500,9 @@
         const u = pvUcis[i];
         const moveNo = c.moveNumber();
         const turn = c.turn();
-        const m = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined });
+        const m = u.includes('@')
+          ? c.move(u)
+          : c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || undefined });
         if (!m) break;
         out.push(turn === 'w' ? `${moveNo}. ${m.san}` : (i === 0 ? `${moveNo}... ${m.san}` : m.san));
       }
@@ -514,7 +522,7 @@
     renderEvalBar();
 
     try {
-      const engine = variant === 'atomic' ? null : await ensureStockfish();
+      const engine = (variant === 'standard' || variant === 'chess960') ? await ensureStockfish() : null;
       if (job !== state.liveEvalJob || !state.sandboxMode) return;
       const ev = await evaluateFen(engine, fen, Math.min(state.depth, 14), variant);
       if (job !== state.liveEvalJob || !state.sandboxMode) return;
@@ -542,9 +550,9 @@
     const title = state.isLab
       ? (isRu ? 'Лаборатория (создание партии)' : 'Lab (Board Editor)')
       : (isRu ? 'Проба варианта' : 'Analysis Variation');
-    const evalLabel = state.variant === 'atomic'
-      ? (isRu ? 'Расчёт Atomic...' : 'Calculating Atomic...')
-      : (isRu ? 'Расчёт Stockfish 19...' : 'Calculating Stockfish 19...');
+    const evalLabel = (state.variant === 'standard' || state.variant === 'chess960')
+      ? (isRu ? 'Расчёт Stockfish 19...' : 'Calculating Stockfish 19...')
+      : (isRu ? `Расчёт ${V.getVariantLabel(state.variant, 'ru')}...` : `Calculating ${V.getVariantLabel(state.variant, 'en')}...`);
     const evalText = state.liveEval
       ? `${C.formatEvalText(state.liveEval)}${state.liveEval.pvSan ? ` · ${state.liveEval.pvSan}` : ''}`
       : evalLabel;
@@ -557,9 +565,7 @@
       : '';
     const variantSelect = state.isLab
       ? `<select class="select mono" id="sbVariantSelect" aria-label="${isRu ? 'Вариант' : 'Variant'}" style="height:28px;font-size:12px;">
-          <option value="standard"${state.variant === 'standard' ? ' selected' : ''}>${isRu ? 'Стандарт' : 'Standard'}</option>
-          <option value="chess960"${state.variant === 'chess960' ? ' selected' : ''}>Chess960</option>
-          <option value="atomic"${state.variant === 'atomic' ? ' selected' : ''}>${isRu ? 'Атомные' : 'Atomic'}</option>
+          ${Object.values(V.VARIANT_META).map((m) => `<option value="${m.id}"${state.variant === m.id ? ' selected' : ''}>${isRu ? m.labelRu : m.labelEn}</option>`).join('')}
         </select>`
       : '';
     const rnd960Btn = state.isLab && state.variant === 'chess960'
@@ -658,7 +664,7 @@
     state.isLab = true;
     state.sandboxMode = true;
     state.variant = v;
-    const initFen = v === 'chess960' ? V.generateChess960Fen() : V.START_FEN;
+    const initFen = v === 'chess960' ? V.generateChess960Fen() : V.defaultFenForVariant(v);
     state.startFen = initFen;
     state.activeGame = {
       id: `lab_${Date.now()}`,
@@ -833,7 +839,7 @@
       ? state.liveEval?.bestMove
       : (curMove && curMove.bestUci && curMove.bestUci !== curMove.uci && ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(curMove.category) ? curMove.bestUci : null);
 
-    if (arrowUci) {
+    if (arrowUci && !arrowUci.includes('@')) {
       const p1 = squareToCoords(arrowUci.slice(0, 2), state.flipped);
       const p2 = squareToCoords(arrowUci.slice(2, 4), state.flipped);
       const x1 = (p1.col + 0.5) * 12.5;
@@ -1166,10 +1172,11 @@
 
     try {
       const variant = state.variant || 'standard';
-      const serverAn = variant === 'atomic' && Array.isArray(state.activeGame?.serverAnalysis)
+      const useSf = variant === 'standard' || variant === 'chess960';
+      const serverAn = !useSf && Array.isArray(state.activeGame?.serverAnalysis)
         ? state.activeGame.serverAnalysis
         : null;
-      const engine = (variant === 'atomic') ? null : await ensureStockfish();
+      const engine = useSf ? await ensureStockfish() : null;
       if (engine) engine.postMessage('ucinewgame');
       const evals = new Array(state.fens.length);
 
@@ -1268,7 +1275,7 @@
       }
 
       const dateStr = g.createdAt ? new Date(g.createdAt).toLocaleDateString('ru-RU') : '';
-      const vTag = g.variant === 'chess960' ? '960 · ' : g.variant === 'atomic' ? 'Atomic · ' : '';
+      const vTag = g.variant && g.variant !== 'standard' ? `${V.getVariantLabel(g.variant, state.lang)} · ` : '';
       return `
         <button type="button" class="game-item${isActive ? ' active' : ''}" data-idx="${idx}">
           <div>
@@ -1504,7 +1511,7 @@
     }
 
     // Animated sliding piece
-    if (anim && anim.from && anim.to) {
+    if (anim && anim.from && anim.to && !anim.from.includes('@')) {
       const p1 = squareToCoords(anim.from, state.flipped);
       const p2 = squareToCoords(anim.to, state.flipped);
       const t = 1 - Math.pow(1 - Math.max(0, Math.min(1, anim.progress)), 3);
@@ -1525,6 +1532,7 @@
     // Best move arrow on mistakes/blunders
     if (
       curMove?.bestUci &&
+      !curMove.bestUci.includes('@') &&
       curMove.bestUci !== curMove.uci &&
       ['inaccuracy', 'mistake', 'miss', 'blunder'].includes(curMove.category)
     ) {
@@ -1690,7 +1698,7 @@
               moveInfo = tmp.move(snapshot.sans[i - 1]);
             } catch { }
           }
-          if (moveInfo?.from && moveInfo?.to) {
+          if (moveInfo?.from && moveInfo?.to && !moveInfo.from.includes('@')) {
             const steps = Math.max(4, Math.round(animMs / frameMs));
             for (let sIdx = 1; sIdx < steps; sIdx++) {
               if (videoCancelFlag || recordingError) break;
@@ -1749,7 +1757,7 @@
         for (const s of activeSans) c.move(s);
         pgn = c.pgn();
       } else {
-        const vTag = state.variant === 'chess960' ? 'Chess960' : 'Atomic';
+        const vTag = V.getVariantLabel(state.variant, 'en');
         const headers = [`[Variant "${vTag}"]`];
         if (startFen !== V.START_FEN) headers.push(`[SetUp "1"]`, `[FEN "${startFen}"]`);
         const moveText = [];

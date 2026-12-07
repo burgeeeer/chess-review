@@ -84,11 +84,17 @@
     return (pawns > 0 ? '+' : '') + pawns.toFixed(1);
   }
 
+  function moveByUci(c, uci) {
+    if (!uci) return null;
+    if (uci.includes('@')) return c.move(uci);
+    return c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+  }
+
   function uciToSan(makeChess, fen, uci) {
     if (!uci || !makeChess) return uci || '';
     try {
       const c = makeChess(fen);
-      const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+      const m = moveByUci(c, uci);
       return m ? m.san : uci;
     } catch {
       return uci;
@@ -104,7 +110,7 @@
         const uci = pvUcis[i];
         const moveNo = c.moveNumber();
         const turn = c.turn();
-        const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+        const m = moveByUci(c, uci);
         if (!m) break;
         if (turn === 'w') {
           parts.push(`${moveNo}. ${m.san}`);
@@ -171,8 +177,7 @@
     if (!makeChess || !evAfter?.bestMove) return null;
     try {
       const c = makeChess(fenAfter);
-      const uci = evAfter.bestMove;
-      const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
+      const m = moveByUci(c, evAfter.bestMove);
       if (!m) return null;
       return {
         san: m.san,
@@ -252,7 +257,7 @@
     if (!makeChess || !bestUci) return '';
     try {
       const c = makeChess(fenBefore);
-      const m = c.move({ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), promotion: bestUci[4] || undefined });
+      const m = moveByUci(c, bestUci);
       if (!m) return '';
       const isRu = lang === 'ru';
       if (c.isCheckmate()) return isRu ? 'чтобы сразу поставить мат' : 'to deliver immediate checkmate';

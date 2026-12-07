@@ -32,7 +32,8 @@ export default {
         return Response.json({ archives: data.archives }, { headers: { ...headers, 'Cache-Control': 'public, max-age=300' } });
       }
       if (!Array.isArray(data.games)) return error(502, 'Invalid Chess.com archive');
-      const games = data.games.filter(g => (g.rules === 'chess' || g.rules === 'chess960' || g.rules === 'atomic') && g.end_time > 0 && g.pgn).slice(-20)
+      const supportedRules = new Set(['chess', 'chess960', 'crazyhouse', 'kingofthehill', 'threecheck', 'oddschess', 'atomic']);
+      const games = data.games.filter(g => supportedRules.has(g.rules) && g.end_time > 0 && g.pgn).slice(-20)
         .map(({ uuid, rules, url, end_time, time_class, time_control, white, black, pgn }) => ({
           uuid, rules, url, end_time, time_class, time_control, white, black,
           pgn: pgn.replace(/\s*\{\s*\[%clk [\d:.]+\]\s*\}/g, ''),

@@ -114,3 +114,59 @@ test('classifier.analyzeGame works on Chess960 and Atomic games', () => {
   assert.equal(rAtomic.moves.length, 5);
   assert.equal(rAtomic.moves[4].category, 'best');
 });
+
+test('Crazyhouse tracks captured pieces in pocket and allows piece drops', () => {
+  const pos = variants.createChess('crazyhouse');
+  assert.ok(pos.move('e4'));
+  assert.ok(pos.move('d5'));
+  assert.ok(pos.move('exd5'));
+  // White captured a pawn, so White can drop P@e5
+  assert.equal(pos.hand.w.p, 1);
+  assert.ok(pos.move('Nf6'));
+  const drop = pos.move('P@e5');
+  assert.ok(drop);
+  assert.equal(drop.san, 'P@e5');
+  assert.equal(pos.get('e5')?.type, 'p');
+  assert.equal(pos.hand.w.p, 0);
+});
+
+test('Antichess enforces mandatory captures and wins on 0 pieces', () => {
+  const pos = variants.createChess('antichess');
+  assert.ok(pos.move('e3'));
+  assert.ok(pos.move('b5'));
+  const legal = pos.moves();
+  assert.deepEqual(legal, ['Bxb5']);
+
+  const endPos = variants.createChess('antichess', '8/8/8/8/8/8/1p6/K7 w - - 0 1');
+  assert.ok(endPos.move('Kxb2'));
+  // White has 1 piece (king), Black has 0 pieces -> Black wins immediately!
+  assert.equal(endPos.isCheckmate(), true);
+});
+
+test('Horde, King of the Hill, Racing Kings, and Three-check rules work', () => {
+  // Horde
+  const horde = variants.createChess('horde');
+  assert.equal(horde.moves().length, 8);
+  const hordeEnd = variants.createChess('horde', '4k3/8/8/8/8/8/8/8 w - - 0 1');
+  assert.equal(hordeEnd.isCheckmate(), true);
+
+  // King of the Hill
+  const koth = variants.createChess('kingOfTheHill', '4k3/8/8/8/8/4K3/8/8 w - - 0 1');
+  assert.ok(koth.move('Ke4'));
+  assert.equal(koth.isCheckmate(), true);
+
+  // Racing Kings: checks are illegal, reaching rank 8 wins
+  const rk = variants.createChess('racingKings');
+  assert.equal(rk.moves().some((s) => s.includes('+')), false);
+  const rkWin = variants.createChess('racingKings', '8/4K3/8/8/8/8/8/4k3 w - - 0 1');
+  assert.ok(rkWin.move('Ke8'));
+  // Black cannot reach rank 8 in 1 move, so on next check or after Black move White wins
+  assert.ok(rkWin.move('Kf2'));
+  assert.equal(rkWin.isCheckmate(), true);
+
+  // Three-check: 3rd check ends game
+  const tc = variants.createChess('threeCheck', '4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1 +2+0');
+  assert.ok(tc.move('Qe7'));
+  assert.equal(tc.isCheckmate(), true);
+});
+

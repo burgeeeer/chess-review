@@ -71,7 +71,7 @@
 
   function moveAccuracyFromLoss(winLoss) {
     if (winLoss <= 0) return 100;
-    const acc = 108 * Math.exp(-0.065 * winLoss) - 8;
+    const acc = 110 * Math.exp(-0.065 * winLoss) - 10;
     return clamp(acc, 0, 100);
   }
 
@@ -466,7 +466,7 @@
     const mean = sum / moveAccuracies.length;
     const harmDenom = moveAccuracies.reduce((a, b) => a + 1 / Math.max(15, b), 0);
     const harmonic = moveAccuracies.length / harmDenom;
-    return Math.round(clamp((mean * 0.55 + harmonic * 0.45), 0, 100) * 10) / 10;
+    return Math.round(clamp((mean * 0.45 + harmonic * 0.55), 0, 100) * 10) / 10;
   }
 
   function detectGamePhase(chessInstance, ply) {

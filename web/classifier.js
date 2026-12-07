@@ -492,10 +492,10 @@
     const hasOpp = Number.isFinite(opp) && opp > 0;
     let raw;
     if (hasSelf || hasOpp) {
-      const baseElo = hasSelf && hasOpp ? (0.7 * self + 0.3 * opp) : (hasSelf ? self : opp);
+      const baseElo = hasSelf && hasOpp ? (0.65 * self + 0.35 * opp) : (hasSelf ? self : opp);
       const expAcc = 62 + 0.008 * baseElo;
       const resAdj = res !== null && res !== undefined ? (res - 0.5) * 100 : 0;
-      raw = baseElo + 24 * (acc - expAcc) + resAdj;
+      raw = baseElo + 26 * (acc - expAcc) + resAdj;
     } else {
       const resAdj = res !== null && res !== undefined ? (res - 0.5) * 150 : 0;
       raw = 100 + (acc - 45) * 42 + resAdj;

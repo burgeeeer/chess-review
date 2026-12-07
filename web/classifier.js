@@ -84,10 +84,10 @@
     return (pawns > 0 ? '+' : '') + pawns.toFixed(1);
   }
 
-  function uciToSan(ChessCtor, fen, uci) {
-    if (!uci || !ChessCtor) return uci || '';
+  function uciToSan(makeChess, fen, uci) {
+    if (!uci || !makeChess) return uci || '';
     try {
-      const c = new ChessCtor(fen);
+      const c = makeChess(fen);
       const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
       return m ? m.san : uci;
     } catch {
@@ -95,10 +95,10 @@
     }
   }
 
-  function uciLineToSan(ChessCtor, fen, pvUcis, maxPlies = 4) {
-    if (!ChessCtor || !Array.isArray(pvUcis) || !pvUcis.length) return '';
+  function uciLineToSan(makeChess, fen, pvUcis, maxPlies = 4) {
+    if (!makeChess || !Array.isArray(pvUcis) || !pvUcis.length) return '';
     try {
-      const c = new ChessCtor(fen);
+      const c = makeChess(fen);
       const parts = [];
       for (let i = 0; i < Math.min(pvUcis.length, maxPlies); i++) {
         const uci = pvUcis[i];
@@ -120,8 +120,9 @@
     }
   }
 
-  function isPieceSacrifice(ChessCtor, fenBefore, moveObj, fenAfter) {
-    if (!ChessCtor || !moveObj) return false;
+  function isPieceSacrifice(makeChess, fenBefore, moveObj, fenAfter, variant = 'standard') {
+    if (!makeChess || !moveObj) return false;
+    if (variant === 'atomic' && moveObj.captured) return false;
     try {
       const color = moveObj.color;
       const movedVal = PIECE_VALUES[moveObj.piece] || 0;
@@ -129,7 +130,7 @@
       // The king can never be captured, so it cannot be "sacrificed".
       if (moveObj.piece === 'k' || movedVal < 3) return false;
 
-      const after = new ChessCtor(fenAfter);
+      const after = makeChess(fenAfter);
       if (after.isCheckmate()) return false;
 
       // Only captures of the piece that just moved count. Other pieces that were
@@ -142,7 +143,7 @@
         if (targetVal > capturedVal + 1) {
           const attackerVal = PIECE_VALUES[om.piece] || 0;
           if (attackerVal < targetVal) return true;
-          const testAfter = new ChessCtor(fenAfter);
+          const testAfter = makeChess(fenAfter);
           testAfter.move(om);
           if (!testAfter.isAttacked(om.to, color)) return true;
         }
@@ -153,10 +154,10 @@
     }
   }
 
-  function isQueenSacrificeMateTrap(ChessCtor, chessAfterMove, sans, index) {
-    if (!ChessCtor || !chessAfterMove || !sans || index + 2 >= sans.length) return false;
+  function isQueenSacrificeMateTrap(makeChess, chessAfterMove, sans, index) {
+    if (!makeChess || !chessAfterMove || !sans || index + 2 >= sans.length) return false;
     try {
-      const line = new ChessCtor(chessAfterMove.fen());
+      const line = makeChess(chessAfterMove.fen());
       const opponentReply = line.move(sans[index + 1]);
       if (!opponentReply || opponentReply.captured !== 'q') return false;
       const matingMove = line.move(sans[index + 2]);
@@ -166,10 +167,10 @@
     }
   }
 
-  function detectOppRefutation(ChessCtor, fenAfter, evAfter) {
-    if (!ChessCtor || !evAfter?.bestMove) return null;
+  function detectOppRefutation(makeChess, fenAfter, evAfter) {
+    if (!makeChess || !evAfter?.bestMove) return null;
     try {
-      const c = new ChessCtor(fenAfter);
+      const c = makeChess(fenAfter);
       const uci = evAfter.bestMove;
       const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || undefined });
       if (!m) return null;
@@ -184,7 +185,7 @@
     }
   }
 
-  function inspectBoardMotifs(ChessCtor, fenBefore, moveObj, fenAfter) {
+  function inspectBoardMotifs(makeChess, fenBefore, moveObj, fenAfter, variant = 'standard') {
     const motifs = {
       isCheck: moveObj.san.includes('+'),
       isCastle: moveObj.flags.includes('k') || moveObj.flags.includes('q'),
@@ -197,7 +198,7 @@
     };
 
     try {
-      const before = new ChessCtor(fenBefore);
+      const before = makeChess(fenBefore);
       const startRank = moveObj.color === 'w' ? '1' : '8';
       if ((moveObj.piece === 'n' || moveObj.piece === 'b') && moveObj.from[1] === startRank && moveObj.to[1] !== startRank) {
         motifs.isDevelopment = true;
@@ -213,14 +214,16 @@
       }
       motifs.isEndgame = majorMinorCount <= 6;
 
+      if (variant === 'atomic' && moveObj.captured) return motifs;
+
       // Detect fork / double attack on valuable opponent pieces
       const oppColor = moveObj.color === 'w' ? 'b' : 'w';
-      const after = new ChessCtor(fenAfter);
+      const after = makeChess(fenAfter);
       // Flip turn in FEN temporarily to inspect pseudo-attacks from `moveObj.to`
       const parts = after.fen().split(' ');
       parts[1] = moveObj.color;
       parts[3] = '-';
-      const testTurn = new ChessCtor(parts.join(' '));
+      const testTurn = makeChess(parts.join(' '));
       const attacks = testTurn.moves({ square: moveObj.to, verbose: true });
       const seen = new Set();
       const attackerVal = PIECE_VALUES[moveObj.piece] || 0;
@@ -245,10 +248,10 @@
     return motifs;
   }
 
-  function describeBestMovePurpose(ChessCtor, fenBefore, bestUci, lang) {
-    if (!ChessCtor || !bestUci) return '';
+  function describeBestMovePurpose(makeChess, fenBefore, bestUci, lang) {
+    if (!makeChess || !bestUci) return '';
     try {
-      const c = new ChessCtor(fenBefore);
+      const c = makeChess(fenBefore);
       const m = c.move({ from: bestUci.slice(0, 2), to: bestUci.slice(2, 4), promotion: bestUci[4] || undefined });
       if (!m) return '';
       const isRu = lang === 'ru';
@@ -271,7 +274,8 @@
   }
 
   function buildCoachExplanation({
-    ChessCtor,
+    makeChess,
+    variant,
     ply,
     category,
     moveObj,
@@ -292,9 +296,9 @@
     const san = moveObj.san;
     const pieceRuAcc = PIECE_NAMES_ACC_RU[moveObj.piece] || 'фигуру';
     const pieceEn = PIECE_NAMES_EN[moveObj.piece] || 'a piece';
-    const motifs = inspectBoardMotifs(ChessCtor, fenBefore, moveObj, fenAfter);
-    const refutation = detectOppRefutation(ChessCtor, fenAfter, evAfter);
-    const bestPurpose = describeBestMovePurpose(ChessCtor, fenBefore, bestUci, lang);
+    const motifs = inspectBoardMotifs(makeChess, fenBefore, moveObj, fenAfter, variant);
+    const refutation = detectOppRefutation(makeChess, fenAfter, evAfter);
+    const bestPurpose = describeBestMovePurpose(makeChess, fenBefore, bestUci, lang);
     const evalAfterStr = formatEvalText(evAfter);
     const evalShift = `${formatEvalText(evBefore)} → ${evalAfterStr}`;
 
@@ -493,8 +497,10 @@
     return clamp(Math.round(raw / 50) * 50, 100, 3200);
   }
 
-  function analyzeGame({ Chess, sans, evals, lang = 'ru', whiteElo = null, blackElo = null, result = null }) {
-    const chess = new Chess();
+  function analyzeGame({ Chess, variant = 'standard', startFen = null, sans, evals, lang = 'ru', whiteElo = null, blackElo = null, result = null }) {
+    const V = root.ChessVariants;
+    const makeChess = (fen) => (V ? V.createChess(variant, fen) : (fen ? new Chess(fen) : new Chess()));
+    const chess = makeChess(startFen);
     const moves = [];
     const counts = {
       w: Object.fromEntries(CATEGORY_ORDER.map((c) => [c, 0])),
@@ -512,7 +518,7 @@
       if (!moveObj) break;
       const fenAfter = chess.fen();
       const color = moveObj.color;
-      const uci = moveObj.from + moveObj.to + (moveObj.promotion || '');
+      const uci = moveObj.uci || (moveObj.from + moveObj.to + (moveObj.promotion || ''));
       const isMateMove = chess.isCheckmate();
 
       const evBefore = evals[i] || { cp: 0, mate: null };
@@ -527,9 +533,9 @@
       const winLoss = Math.max(0, winBefore - winAfter);
 
       const bestUci = evBefore.bestMove || null;
-      const bestSan = bestUci ? uciToSan(Chess, fenBefore, bestUci) : null;
-      const secondSan = evBefore.secondMove ? uciToSan(Chess, fenBefore, evBefore.secondMove) : null;
-      const bestLineSan = uciLineToSan(Chess, fenBefore, evBefore.pv, 4);
+      const bestSan = bestUci ? uciToSan(makeChess, fenBefore, bestUci) : null;
+      const secondSan = evBefore.secondMove ? uciToSan(makeChess, fenBefore, evBefore.secondMove) : null;
+      const bestLineSan = uciLineToSan(makeChess, fenBefore, evBefore.pv, 4);
       const isBestMove = Boolean(bestUci && bestUci === uci);
 
       let secondGap = 0;
@@ -563,8 +569,8 @@
         (isBestMove || winLoss <= 2.0) &&
         winBefore < 94 &&
         winAfter >= 40 &&
-        (isPieceSacrifice(Chess, fenBefore, moveObj, fenAfter) ||
-          isQueenSacrificeMateTrap(Chess, chess, sans, i))
+        (isPieceSacrifice(makeChess, fenBefore, moveObj, fenAfter, variant) ||
+          isQueenSacrificeMateTrap(makeChess, chess, sans, i))
       ) {
         category = 'brilliant';
       } else if (isBestMove && secondGap >= 10 && winBefore < 93) {
@@ -602,7 +608,8 @@
       counts[color][category] = (counts[color][category] || 0) + 1;
 
       const comment = buildCoachExplanation({
-        ChessCtor: Chess,
+        makeChess,
+        variant,
         ply: i + 1,
         category,
         moveObj,

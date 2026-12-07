@@ -2,6 +2,7 @@
   'use strict';
 
   const C = window.GameReviewClassifier;
+  const V = window.ChessVariants;
   const ChessCtor = window.Chess;
   const BADGES = window.CHESSCOM_BADGES || {};
   const PIECE_KEYS = ['wp', 'wn', 'wb', 'wr', 'wq', 'wk', 'bp', 'bn', 'bb', 'br', 'bq', 'bk'];
@@ -15,6 +16,8 @@
     flipped: false,
     games: [],
     activeGame: null,
+    variant: 'standard',
+    startFen: null,
     sans: [],
     fens: [],
     ply: 0,
@@ -98,6 +101,7 @@
 
   let sfWorker = null;
   let sfReady = null;
+  let sfChess960 = null;
   let pieceImagesCache = null;
   let videoRecording = false;
   let videoCancelFlag = false;
@@ -211,20 +215,24 @@
     if (res.status === 404) throw new Error('Игрок на Lichess не найден');
     if (!res.ok) throw new Error(`Lichess API: HTTP ${res.status}`);
     const raw = await res.text();
-    if (/^\\s*<!doctype html|^\\s*<html/i.test(raw)) throw new Error('Lichess вернул HTML вместо PGN/JSON. API недоступно или запрос блокируется.');
+    if (/^\s*<!doctype html|^\s*<html/i.test(raw)) throw new Error('Lichess вернул HTML вместо PGN/JSON. API недоступно или запрос блокируется.');
     const records = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => { try { return JSON.parse(line); } catch { throw new Error('Некорректный ответ Lichess API'); } });
-    return records.map(g => {
-      const w = g.players?.white, b = g.players?.black;
-      return {
-        id: `lichess_${g.id}`, platform: 'lichess', url: `https://lichess.org/${g.id}`,
-        createdAt: g.createdAt || Date.now(), speed: g.speed || g.perf || 'standard',
-        timeControl: g.clock ? `${Math.round(g.clock.initial / 60)}+${g.clock.increment}` : g.perf || '',
-        white: { name: w?.user?.name || 'White', rating: w?.rating || null },
-        black: { name: b?.user?.name || 'Black', rating: b?.rating || null },
-        winner: g.winner || null, status: g.status || '', opening: g.opening?.name || '',
-        pgn: g.pgn || '', moves: g.moves || '', serverAnalysis: Array.isArray(g.analysis) ? g.analysis : null,
-      };
-    });
+    return records
+      .filter(g => ['standard', 'chess960', 'atomic'].includes(g.variant || 'standard'))
+      .map(g => {
+        const w = g.players?.white, b = g.players?.black;
+        const variant = g.variant === 'chess960' ? 'chess960' : g.variant === 'atomic' ? 'atomic' : 'standard';
+        return {
+          id: `lichess_${g.id}`, platform: 'lichess', url: `https://lichess.org/${g.id}`,
+          variant,
+          createdAt: g.createdAt || Date.now(), speed: g.speed || g.perf || 'standard',
+          timeControl: g.clock ? `${Math.round(g.clock.initial / 60)}+${g.clock.increment}` : g.perf || '',
+          white: { name: w?.user?.name || 'White', rating: w?.rating || null },
+          black: { name: b?.user?.name || 'Black', rating: b?.rating || null },
+          winner: g.winner || null, status: g.status || '', opening: g.opening?.name || '',
+          pgn: g.pgn || '', moves: g.moves || '', serverAnalysis: Array.isArray(g.analysis) ? g.analysis : null,
+        };
+      });
   }
 
   async function fetchChessComGamesStatic(username, max = 20) {
@@ -247,13 +255,15 @@
       const res = await chessComFetchJson(url);
       if (res.status !== 200) throw new Error(`Не удалось загрузить архив Chess.com: HTTP ${res.status}`);
       if (!Array.isArray(res.data?.games)) throw new Error('Chess.com API вернул некорректный список партий.');
-      collected.push(...res.data.games.filter(g => g.rules === 'chess' && g.pgn && g.end_time > 0).reverse());
+      collected.push(...res.data.games.filter(g => (g.rules === 'chess' || g.rules === 'chess960' || g.rules === 'atomic') && g.pgn && g.end_time > 0).reverse());
     }
     return collected.slice(0, max).map((g, idx) => {
       let winner = null;
       if (g.white?.result === 'win') winner = 'white'; else if (g.black?.result === 'win') winner = 'black';
+      const variant = g.rules === 'chess960' ? 'chess960' : g.rules === 'atomic' ? 'atomic' : 'standard';
       return {
         id: `chesscom_${g.uuid || idx}_${g.end_time || 0}`, platform: 'chesscom', url: g.url || '',
+        variant,
         createdAt: (g.end_time || 0) * 1000, speed: g.time_class || 'standard', timeControl: g.time_control || '',
         white: { name: g.white?.username || 'White', rating: g.white?.rating || null },
         black: { name: g.black?.username || 'Black', rating: g.black?.rating || null },
@@ -270,8 +280,9 @@
     return res.json();
   }
 
-  async function detectBookAndOpeningStatic(fens) {
+  async function detectBookAndOpeningStatic(fens, variant = 'standard') {
     const bookFlags = new Array(fens.length).fill(false);
+    if (variant !== 'standard') return { bookFlags, opening: null };
     let opening = null;
     const maxCheck = Math.min(Math.max(0, fens.length - 1), 20);
     for (let i = 1; i <= maxCheck; i++) {
@@ -322,8 +333,16 @@
     };
   }
 
-  function evaluateFen(engine, fen, depth) {
+  function evaluateFen(engine, fen, depth, variant = 'standard') {
+    if (variant === 'atomic') {
+      return Promise.resolve(V.evaluateAtomic(fen, depth));
+    }
     return new Promise((resolve) => {
+      const want960 = variant === 'chess960';
+      if (sfChess960 !== want960) {
+        sfChess960 = want960;
+        engine.postMessage(`setoption name UCI_Chess960 value ${want960 ? 'true' : 'false'}`);
+      }
       const turn = fen.split(' ')[1] || 'w';
       const sign = turn === 'w' ? 1 : -1;
       const lines = {
@@ -386,35 +405,7 @@
   }
 
   function parseGameMoves(game) {
-    const chess = new ChessCtor();
-    if (game.pgn) {
-      try {
-        chess.loadPgn(game.pgn);
-        const history = chess.history();
-        const c2 = new ChessCtor();
-        const fens = [c2.fen()];
-        for (const s of history) {
-          c2.move(s);
-          fens.push(c2.fen());
-        }
-        return { sans: history, fens };
-      } catch {
-        // Fallback to moves string
-      }
-    }
-    if (game.moves) {
-      const tokens = game.moves.trim().split(/\s+/);
-      const sans = [];
-      const fens = [chess.fen()];
-      for (const t of tokens) {
-        const m = chess.move(t);
-        if (!m) break;
-        sans.push(m.san);
-        fens.push(chess.fen());
-      }
-      return { sans, fens };
-    }
-    return { sans: [], fens: [chess.fen()] };
+    return V.parseGameMoves(game);
   }
 
   function squareToCoords(sq, flipped) {
@@ -449,7 +440,8 @@
       el('bottomRating').textContent = wRat;
     }
 
-    el('gameMetaTop').textContent = g ? [g.speed, g.timeControl].filter(Boolean).join(' · ') : '';
+    const variantLabel = state.variant === 'chess960' ? 'Chess960' : state.variant === 'atomic' ? (state.lang === 'ru' ? 'Атомные' : 'Atomic') : '';
+    el('gameMetaTop').textContent = g ? [variantLabel, g.speed, g.timeControl].filter(Boolean).join(' · ') : '';
     renderOpeningBanner();
   }
 
@@ -490,13 +482,13 @@
   function getCurrentFen() {
     const fens = getActiveFens();
     const ply = getActivePly();
-    return fens[ply] || new ChessCtor().fen();
+    return fens[ply] || V.START_FEN;
   }
 
-  function formatPvSan(fen, pvUcis) {
+  function formatPvSan(fen, pvUcis, variant = state.variant) {
     if (!Array.isArray(pvUcis) || !pvUcis.length) return '';
     try {
-      const c = new ChessCtor(fen);
+      const c = V.createChess(variant, fen);
       const out = [];
       for (let i = 0; i < Math.min(pvUcis.length, 5); i++) {
         const u = pvUcis[i];
@@ -516,18 +508,19 @@
     if (!state.sandboxMode) return;
     const job = ++state.liveEvalJob;
     const fen = getCurrentFen();
+    const variant = state.variant;
     state.liveEval = null;
     renderSandboxBar();
     renderEvalBar();
 
     try {
-      const engine = await ensureStockfish();
+      const engine = variant === 'atomic' ? null : await ensureStockfish();
       if (job !== state.liveEvalJob || !state.sandboxMode) return;
-      const ev = await evaluateFen(engine, fen, Math.min(state.depth, 14));
+      const ev = await evaluateFen(engine, fen, Math.min(state.depth, 14), variant);
       if (job !== state.liveEvalJob || !state.sandboxMode) return;
       state.liveEval = {
         ...ev,
-        pvSan: formatPvSan(fen, ev.pv),
+        pvSan: formatPvSan(fen, ev.pv, variant),
       };
       renderBoard();
       renderSandboxBar();
@@ -549,15 +542,28 @@
     const title = state.isLab
       ? (isRu ? 'Лаборатория (создание партии)' : 'Lab (Board Editor)')
       : (isRu ? 'Проба варианта' : 'Analysis Variation');
+    const evalLabel = state.variant === 'atomic'
+      ? (isRu ? 'Расчёт Atomic...' : 'Calculating Atomic...')
+      : (isRu ? 'Расчёт Stockfish 19...' : 'Calculating Stockfish 19...');
     const evalText = state.liveEval
       ? `${C.formatEvalText(state.liveEval)}${state.liveEval.pvSan ? ` · ${state.liveEval.pvSan}` : ''}`
-      : (isRu ? 'Расчёт Stockfish 19...' : 'Calculating Stockfish 19...');
+      : evalLabel;
 
     const backBtn = !state.isLab && state.fens.length > 0
       ? `<button type="button" class="btn btn-sm" id="sbBackBtn">${isRu ? 'Вернуться к партии' : 'Back to game'}</button>`
       : '';
     const analyzeLabBtn = state.isLab && state.sandboxSans.length > 0
       ? `<button type="button" class="btn btn-sm btn-primary" id="sbAnalyzeBtn">${isRu ? 'Обзор партии' : 'Full Review'}</button>`
+      : '';
+    const variantSelect = state.isLab
+      ? `<select class="select mono" id="sbVariantSelect" aria-label="${isRu ? 'Вариант' : 'Variant'}" style="height:28px;font-size:12px;">
+          <option value="standard"${state.variant === 'standard' ? ' selected' : ''}>${isRu ? 'Стандарт' : 'Standard'}</option>
+          <option value="chess960"${state.variant === 'chess960' ? ' selected' : ''}>Chess960</option>
+          <option value="atomic"${state.variant === 'atomic' ? ' selected' : ''}>${isRu ? 'Атомные' : 'Atomic'}</option>
+        </select>`
+      : '';
+    const rnd960Btn = state.isLab && state.variant === 'chess960'
+      ? `<button type="button" class="btn btn-sm mono" id="sb960Btn" title="${isRu ? 'Случайная позиция Chess960' : 'Random Chess960 position'}">960</button>`
       : '';
 
     bar.innerHTML = `
@@ -566,12 +572,22 @@
         <span class="mono" style="color:var(--accent);">${escapeHtml(evalText)}</span>
       </div>
       <div class="sandbox-actions">
+        ${variantSelect}
+        ${rnd960Btn}
         ${analyzeLabBtn}
         ${backBtn}
         <button type="button" class="btn btn-sm" id="sbFenBtn">FEN</button>
         <button type="button" class="btn btn-sm" id="sbResetBtn">${isRu ? 'Сброс' : 'Reset'}</button>
       </div>
     `;
+
+    el('sbVariantSelect')?.addEventListener('change', (e) => {
+      enterLab(e.target.value);
+    });
+
+    el('sb960Btn')?.addEventListener('click', () => {
+      enterLab('chess960');
+    });
 
     el('sbBackBtn')?.addEventListener('click', () => {
       state.sandboxMode = false;
@@ -588,6 +604,7 @@
       state.sandboxMode = false;
       state.sans = [...state.sandboxSans];
       state.fens = [...state.sandboxFens];
+      state.startFen = state.fens[0] || V.START_FEN;
       state.ply = 0;
       state.selectedSq = null;
       state.legalMoves = [];
@@ -595,6 +612,7 @@
       state.activeGame = {
         id: `lab_${Date.now()}`,
         platform: 'lab',
+        variant: state.variant,
         speed: 'Lab',
         timeControl: '',
         white: { name: 'Белые', rating: null },
@@ -611,11 +629,12 @@
       const nextFen = window.prompt(isRu ? 'Текущий FEN (вставьте новый, чтобы загрузить):' : 'Current FEN (paste new to load):', cur);
       if (!nextFen || nextFen.trim() === cur) return;
       try {
-        const test = new ChessCtor(nextFen.trim());
+        const test = V.createChess(state.variant, nextFen.trim());
         state.isLab = true;
         state.sandboxMode = true;
         state.sandboxSans = [];
         state.sandboxFens = [test.fen()];
+        state.startFen = test.fen();
         state.sandboxPly = 0;
         state.selectedSq = null;
         state.legalMoves = [];
@@ -628,18 +647,23 @@
     });
 
     el('sbResetBtn')?.addEventListener('click', () => {
-      enterLab();
+      enterLab(state.variant);
     });
   }
 
-  function enterLab() {
+  function enterLab(variant = 'standard') {
+    const v = V.normalizeVariant(variant);
     state.cancelFlag = true;
     state.analyzing = false;
     state.isLab = true;
     state.sandboxMode = true;
+    state.variant = v;
+    const initFen = v === 'chess960' ? V.generateChess960Fen() : V.START_FEN;
+    state.startFen = initFen;
     state.activeGame = {
       id: `lab_${Date.now()}`,
       platform: 'lab',
+      variant: v,
       speed: 'Lab',
       timeControl: '',
       white: { name: 'Белые', rating: null },
@@ -650,7 +674,7 @@
     state.review = null;
     state.opening = null;
     state.sandboxSans = [];
-    state.sandboxFens = [new ChessCtor().fen()];
+    state.sandboxFens = [initFen];
     state.sandboxPly = 0;
     state.selectedSq = null;
     state.legalMoves = [];
@@ -661,19 +685,18 @@
     renderBoard();
     renderReview();
     renderSandboxBar();
-    renderSandboxBar();
     runLiveEval();
   }
 
   function onSquareClick(sqName) {
     if (state.analyzing || videoRecording) return;
     const fen = getCurrentFen();
-    const chess = new ChessCtor(fen);
+    const chess = V.createChess(state.variant, fen);
 
     if (state.selectedSq) {
-      const targetMove = state.legalMoves.find((m) => m.to === sqName);
+      const targetMove = state.legalMoves.find((m) => m.rookSq === sqName || (m.to === sqName && (!m.isCastle960 || Math.abs(m.to.charCodeAt(0) - m.from.charCodeAt(0)) > 1)));
       if (targetMove) {
-        const played = chess.move({ from: targetMove.from, to: targetMove.to, promotion: 'q' });
+        const played = chess.move({ from: targetMove.from, to: targetMove.rookSq || targetMove.to, promotion: 'q' });
         if (played) {
           state.selectedSq = null;
           state.legalMoves = [];
@@ -688,7 +711,7 @@
             state.sandboxMode = true;
             state.isLab = false;
             state.sandboxSans = state.sans.slice(0, state.ply);
-            state.sandboxFens = state.fens.length ? state.fens.slice(0, state.ply + 1) : [new ChessCtor().fen()];
+            state.sandboxFens = state.fens.length ? state.fens.slice(0, state.ply + 1) : [state.startFen || V.START_FEN];
             state.sandboxPly = state.ply;
           } else {
             state.sandboxSans = state.sandboxSans.slice(0, state.sandboxPly);
@@ -728,8 +751,8 @@
     const overlay = el('boardOverlay');
     const activeFens = getActiveFens();
     const activePly = getActivePly();
-    const fen = activeFens[activePly] || new ChessCtor().fen();
-    const chess = new ChessCtor(fen);
+    const fen = activeFens[activePly] || state.startFen || V.START_FEN;
+    const chess = V.createChess(state.variant, fen);
     const board = chess.board();
     const curMove = !state.sandboxMode && activePly > 0 && state.review ? state.review.moves[activePly - 1] : null;
     const lastSquares = new Set();
@@ -739,7 +762,7 @@
     } else if (activePly > 0) {
       const san = state.sandboxMode ? state.sandboxSans[activePly - 1] : state.sans[activePly - 1];
       if (san && activeFens[activePly - 1]) {
-        const prev = new ChessCtor(activeFens[activePly - 1]);
+        const prev = V.createChess(state.variant, activeFens[activePly - 1]);
         const m = prev.move(san);
         if (m) {
           lastSquares.add(m.from);
@@ -748,7 +771,13 @@
       }
     }
 
-    const legalTargets = new Set(state.legalMoves.map((m) => m.to));
+    const legalTargets = new Set();
+    for (const m of state.legalMoves) {
+      if (m.rookSq) legalTargets.add(m.rookSq);
+      if (!m.isCastle960 || Math.abs(m.to.charCodeAt(0) - m.from.charCodeAt(0)) > 1) {
+        legalTargets.add(m.to);
+      }
+    }
 
     // Keep square and piece DOM nodes stable between renders to avoid board flicker.
     if (grid.children.length !== 64) {
@@ -1089,14 +1118,16 @@
     state.liveEval = null;
     state.activeGame = game;
     saveSettings();
-    const { sans, fens } = parseGameMoves(game);
+    const { variant, startFen, sans, fens } = parseGameMoves(game);
+    state.variant = variant || 'standard';
+    state.startFen = startFen || V.START_FEN;
     state.sans = sans;
     state.fens = fens;
     state.ply = 0;
     state.review = null;
     state.opening = game.opening
       ? { eco: parseOpeningFromPgn(game.pgn)?.eco || '', name: game.opening }
-      : parseOpeningFromPgn(game.pgn);
+      : (state.variant === 'standard' ? parseOpeningFromPgn(game.pgn) : null);
 
     // Auto-orient board to searched player if playing black
     if (state.username && game.black?.name?.toLowerCase() === state.username.toLowerCase()) {
@@ -1111,8 +1142,8 @@
     renderReview();
     renderSandboxBar();
 
-    if (!state.opening && fens.length > 1) {
-      detectBookAndOpeningStatic(fens.slice(0, 16))
+    if (state.variant === 'standard' && !state.opening && fens.length > 1) {
+      detectBookAndOpeningStatic(fens.slice(0, 16), state.variant)
         .then((d) => {
           if (state.activeGame?.id === game.id && d.opening?.name) {
             state.opening = d.opening;
@@ -1134,43 +1165,75 @@
     renderReview();
 
     try {
-      const engine = await ensureStockfish();
-      engine.postMessage('ucinewgame');
+      const variant = state.variant || 'standard';
+      const serverAn = variant === 'atomic' && Array.isArray(state.activeGame?.serverAnalysis)
+        ? state.activeGame.serverAnalysis
+        : null;
+      const engine = (variant === 'atomic') ? null : await ensureStockfish();
+      if (engine) engine.postMessage('ucinewgame');
       const evals = new Array(state.fens.length);
 
       for (let i = 0; i < state.fens.length; i++) {
         if (state.cancelFlag) return;
-        evals[i] = await evaluateFen(engine, state.fens[i], state.depth);
+        if (serverAn && i > 0 && serverAn[i - 1]) {
+          const sa = serverAn[i - 1];
+          evals[i] = {
+            cp: sa.mate !== undefined ? null : (sa.eval ?? 0),
+            mate: sa.mate ?? null,
+            bestMove: sa.best || null,
+            pv: sa.variation ? sa.variation.trim().split(/\s+/).slice(0, 5) : [],
+          };
+        } else {
+          evals[i] = await evaluateFen(engine, state.fens[i], state.depth, variant);
+        }
         el('progressNums').textContent = `${i + 1} / ${state.fens.length}`;
         el('progressFill').style.width = `${Math.round(((i + 1) / state.fens.length) * 100)}%`;
       }
 
       if (state.cancelFlag) return;
       state.analyzing = false;
-      state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang, ...getGameAnalysisMeta() });
+      state.review = C.analyzeGame({
+        Chess: ChessCtor,
+        variant,
+        startFen: state.startFen,
+        sans: state.sans,
+        evals,
+        lang: state.lang,
+        ...getGameAnalysisMeta(),
+      });
       renderBoard();
       renderReview();
 
-      // Background book detection
-      detectBookAndOpeningStatic(state.fens)
-        .then((d) => {
-          if (state.cancelFlag) return;
-          if (d.opening?.name && !state.opening?.name) {
-            state.opening = d.opening;
-            renderOpeningBanner();
-          }
-          if (!Array.isArray(d.bookFlags)) return;
-          let changed = false;
-          d.bookFlags.forEach((b, idx) => {
-            if (b && evals[idx]) { evals[idx].isBook = true; changed = true; }
-          });
-          if (changed) {
-            state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang, ...getGameAnalysisMeta() });
-            renderBoard();
-            renderReview();
-          }
-        })
-        .catch(() => {});
+      // Background book detection (standard chess only)
+      if (variant === 'standard') {
+        detectBookAndOpeningStatic(state.fens, variant)
+          .then((d) => {
+            if (state.cancelFlag) return;
+            if (d.opening?.name && !state.opening?.name) {
+              state.opening = d.opening;
+              renderOpeningBanner();
+            }
+            if (!Array.isArray(d.bookFlags)) return;
+            let changed = false;
+            d.bookFlags.forEach((b, idx) => {
+              if (b && evals[idx]) { evals[idx].isBook = true; changed = true; }
+            });
+            if (changed) {
+              state.review = C.analyzeGame({
+                Chess: ChessCtor,
+                variant,
+                startFen: state.startFen,
+                sans: state.sans,
+                evals,
+                lang: state.lang,
+                ...getGameAnalysisMeta(),
+              });
+              renderBoard();
+              renderReview();
+            }
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       state.analyzing = false;
       const errTarget = el('reviewEmptyText') || el('reviewEmpty');
@@ -1205,11 +1268,12 @@
       }
 
       const dateStr = g.createdAt ? new Date(g.createdAt).toLocaleDateString('ru-RU') : '';
+      const vTag = g.variant === 'chess960' ? '960 · ' : g.variant === 'atomic' ? 'Atomic · ' : '';
       return `
         <button type="button" class="game-item${isActive ? ' active' : ''}" data-idx="${idx}">
           <div>
             <div class="game-players">${escapeHtml(wName)}${wRat} vs ${escapeHtml(bName)}${bRat}</div>
-            <div class="game-meta mono">${escapeHtml(g.speed)} · ${escapeHtml(g.timeControl)} · ${dateStr}</div>
+            <div class="game-meta mono">${vTag}${escapeHtml(g.speed)} · ${escapeHtml(g.timeControl)} · ${dateStr}</div>
           </div>
           <span class="game-result mono ${resCls}">${resText}</span>
         </button>
@@ -1276,7 +1340,15 @@
     saveSettings();
     if (state.review) {
       const evals = [state.review.moves[0]?.evalBefore, ...state.review.moves.map((m) => m.evalAfter)];
-      state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang, ...getGameAnalysisMeta() });
+      state.review = C.analyzeGame({
+        Chess: ChessCtor,
+        variant: state.variant,
+        startFen: state.startFen,
+        sans: state.sans,
+        evals,
+        lang: state.lang,
+        ...getGameAnalysisMeta(),
+      });
       renderReview();
     }
     renderPlayers();
@@ -1389,8 +1461,8 @@
     player(topLabel, 141 * u, state.flipped);
     if (evalTxt) text(`SF19  ${evalTxt}`, width - boardX, 141 * u, 24, accent, 'right', boardSize * 0.3, mono);
 
-    const fen = state.fens[ply] || new ChessCtor().fen();
-    const chess = new ChessCtor(fen);
+    const fen = state.fens[ply] || state.startFen || V.START_FEN;
+    const chess = V.createChess(state.variant || 'standard', fen);
     const board = chess.board();
 
     const lastSquares = new Set();
@@ -1398,7 +1470,7 @@
       lastSquares.add(curMove.from);
       lastSquares.add(curMove.to);
     } else if (ply > 0 && state.sans[ply - 1]) {
-      const prev = new ChessCtor(state.fens[ply - 1]);
+      const prev = V.createChess(state.variant || 'standard', state.fens[ply - 1]);
       const m = prev.move(state.sans[ply - 1]);
       if (m) {
         lastSquares.add(m.from);
@@ -1614,7 +1686,7 @@
           let moveInfo = snapshot.review?.moves[i - 1];
           if (!moveInfo && snapshot.sans[i - 1] && snapshot.fens[i - 1]) {
             try {
-              const tmp = new ChessCtor(snapshot.fens[i - 1]);
+              const tmp = V.createChess(snapshot.variant || 'standard', snapshot.fens[i - 1]);
               moveInfo = tmp.move(snapshot.sans[i - 1]);
             } catch { }
           }
@@ -1671,10 +1743,22 @@
     if (!activeSans.length && !state.sandboxMode) return;
     let pgn = !state.sandboxMode ? (state.activeGame?.pgn || '') : '';
     if (!pgn) {
-      const startFen = (state.sandboxMode ? state.sandboxFens[0] : state.fens[0]) || new ChessCtor().fen();
-      const c = new ChessCtor(startFen);
-      for (const s of activeSans) c.move(s);
-      pgn = c.pgn();
+      const startFen = (state.sandboxMode ? state.sandboxFens[0] : state.fens[0]) || state.startFen || V.START_FEN;
+      if (state.variant === 'standard') {
+        const c = new ChessCtor(startFen);
+        for (const s of activeSans) c.move(s);
+        pgn = c.pgn();
+      } else {
+        const vTag = state.variant === 'chess960' ? 'Chess960' : 'Atomic';
+        const headers = [`[Variant "${vTag}"]`];
+        if (startFen !== V.START_FEN) headers.push(`[SetUp "1"]`, `[FEN "${startFen}"]`);
+        const moveText = [];
+        for (let i = 0; i < activeSans.length; i++) {
+          if (i % 2 === 0) moveText.push(`${Math.floor(i / 2) + 1}. ${activeSans[i]}`);
+          else moveText.push(activeSans[i]);
+        }
+        pgn = `${headers.join('\n')}\n\n${moveText.join(' ')}`;
+      }
     }
     try {
       await navigator.clipboard.writeText(pgn);
@@ -1738,9 +1822,13 @@
     if (!pgn) return;
     const white = pgn.match(/\[White\s+"([^"]+)"\]/)?.[1] || meta.white || 'Белые';
     const black = pgn.match(/\[Black\s+"([^"]+)"\]/)?.[1] || meta.black || 'Чёрные';
+    const variant = meta.variant && meta.variant !== 'auto'
+      ? V.normalizeVariant(meta.variant)
+      : V.detectVariantFromPgn(pgn);
     selectGame({
       id: `pgn_${Date.now()}`,
       platform: 'pgn',
+      variant,
       speed: meta.speed || 'PGN',
       timeControl: '',
       white: { name: white, rating: null },
@@ -1772,7 +1860,7 @@
   el('openPgnBtn').addEventListener('click', openPgnModal);
   el('emptyPgnBtn')?.addEventListener('click', openPgnModal);
   el('demoBtn')?.addEventListener('click', () => loadPgnString(DEMO_OPERA_PGN, true, { speed: 'Opera 1858' }));
-  el('btnLab').addEventListener('click', enterLab);
+  el('btnLab').addEventListener('click', () => enterLab('standard'));
   el('closePgnBtn').addEventListener('click', closePgnModal);
   el('pgnModal').addEventListener('click', (e) => {
     if (e.target === el('pgnModal')) closePgnModal();
@@ -1780,8 +1868,9 @@
   el('loadPgnBtn').addEventListener('click', () => {
     const pgn = el('pgnInput').value.trim();
     if (!pgn) return;
+    const variant = el('pgnVariantSelect')?.value || 'auto';
     closePgnModal();
-    loadPgnString(pgn, true);
+    loadPgnString(pgn, true, { variant });
   });
 
   document.addEventListener('keydown', (e) => {

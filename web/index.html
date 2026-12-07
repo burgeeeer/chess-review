@@ -195,6 +195,12 @@
       <div class="modal-body">
         <textarea class="textarea" id="pgnInput" placeholder="[Event &quot;...&quot;]&#10;1. e4 e5 2. Nf3 Nc6 ..."></textarea>
         <div class="modal-foot">
+          <select class="select mono" id="pgnVariantSelect" aria-label="Вариант шахмат">
+            <option value="auto" selected>Авто (из PGN)</option>
+            <option value="standard">Стандарт</option>
+            <option value="chess960">Chess960</option>
+            <option value="atomic">Атомные</option>
+          </select>
           <button type="button" class="btn btn-primary" id="loadPgnBtn">Загрузить и анализировать</button>
         </div>
       </div>
@@ -202,6 +208,7 @@
   </div>
 
   <script src="vendor/chess.js"></script>
+  <script src="variants.js"></script>
   <script src="badges.js"></script>
   <script src="classifier.js"></script>
   <script src="app.js"></script>

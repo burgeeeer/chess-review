@@ -42,21 +42,25 @@ test('search works without an extension when the archive server is configured', 
   assert.deepEqual(urls, [`${base}/archives`, `${serverOrigin}${path}/archives`, `${serverOrigin}${path}/2026/01`]);
 });
 
-test('direct search only returns completed standard games', async () => {
+test('direct search returns completed standard and chess960 games and skips unsupported variants', async () => {
   const urls = [];
   const search = setup({ fetch: async (url) => {
     urls.push(url);
     const data = url.endsWith('/archives') ? { archives: [`${base}/2026/01`] } : { games: [
       { rules: 'chess', pgn: 'finished', end_time: 100 },
       { rules: 'chess', pgn: 'unfinished' },
-      { rules: 'chess960', pgn: 'variant', end_time: 101 },
+      { rules: 'chess960', pgn: 'variant960', end_time: 101 },
+      { rules: 'bughouse', pgn: 'unsupported', end_time: 102 },
     ] };
     return new Response(JSON.stringify(data));
   } });
   const games = await search(' Hikaru ');
   assert.deepEqual(urls, [`${base}/archives`, `${base}/2026/01`]);
-  assert.equal(games.length, 1);
-  assert.equal(games[0].pgn, 'finished');
+  assert.equal(games.length, 2);
+  assert.equal(games[0].pgn, 'variant960');
+  assert.equal(games[0].variant, 'chess960');
+  assert.equal(games[1].pgn, 'finished');
+  assert.equal(games[1].variant, 'standard');
 });
 
 test('failed direct fetch uses the extension for both archive requests', async () => {

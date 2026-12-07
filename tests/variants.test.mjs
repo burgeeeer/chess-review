@@ -144,9 +144,11 @@ test('Antichess enforces mandatory captures and wins on 0 pieces', () => {
 });
 
 test('Horde, King of the Hill, Racing Kings, and Three-check rules work', () => {
-  // Horde
+  // Horde (including 1st-rank 2-square pawn push when rank 2 is empty)
   const horde = variants.createChess('horde');
   assert.equal(horde.moves().length, 8);
+  const hordeRank1 = variants.createChess('horde', '4k3/8/8/8/8/8/8/3P4 w - - 0 1');
+  assert.ok(hordeRank1.move('d3'));
   const hordeEnd = variants.createChess('horde', '4k3/8/8/8/8/8/8/8 w - - 0 1');
   assert.equal(hordeEnd.isCheckmate(), true);
 

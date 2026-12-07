@@ -1128,6 +1128,39 @@
       return this.isStalemate() || this.inner.isDraw();
     }
 
+    _hordeRank1DoublePushes(onlySquare = null) {
+      if (this.variant !== 'horde' || this.turn() !== 'w') return [];
+      const b = this.inner.board();
+      const out = [];
+      for (let c = 0; c < 8; c++) {
+        const from = FILES[c] + '1';
+        if (onlySquare && from !== onlySquare) continue;
+        if (b[7][c]?.type === 'p' && b[7][c]?.color === 'w' && !b[6][c] && !b[5][c]) {
+          const to = FILES[c] + '3';
+          b[7][c] = null;
+          b[5][c] = { type: 'p', color: 'w' };
+          const parts = this.inner.fen().split(' ');
+          const nextFen = `${boardToFenPlacement(b)} b ${parts[2]} ${FILES[c]}2 0 ${parts[5]}`;
+          b[5][c] = null;
+          b[7][c] = { type: 'p', color: 'w' };
+          const after = new ChessCtor(nextFen, { skipValidation: true });
+          const suffix = after.isCheck() ? (after.isCheckmate() ? '#' : '+') : '';
+          out.push({
+            color: 'w',
+            from,
+            to,
+            piece: 'p',
+            flags: 'b',
+            san: to + suffix,
+            uci: from + to,
+            isHordeRank1Push: true,
+            nextFen,
+          });
+        }
+      }
+      return out;
+    }
+
     moves(opts = {}) {
       let list = this.inner.moves({ ...opts, verbose: true }).map((m) => ({
         ...m,
@@ -1135,12 +1168,28 @@
       }));
       if (this.variant === 'racingKings') {
         list = list.filter((m) => !m.san.includes('+') && !m.san.includes('#'));
+      } else if (this.variant === 'horde') {
+        list = [...list, ...this._hordeRank1DoublePushes(opts.square || null)];
       }
       return opts.verbose ? list : list.map((m) => m.san);
     }
 
     move(arg) {
       if (!arg) return null;
+      if (this.variant === 'horde' && this.turn() === 'w') {
+        const extra = this._hordeRank1DoublePushes();
+        let found = null;
+        if (typeof arg === 'string') {
+          const norm = arg.trim().replace(/[+#?!]+$/, '');
+          found = extra.find((m) => m.san.replace(/[+#?!]+$/, '') === norm);
+        } else if (typeof arg === 'object') {
+          found = extra.find((m) => m.from === arg.from && m.to === arg.to);
+        }
+        if (found) {
+          this.inner = new ChessCtor(found.nextFen, { skipValidation: true });
+          return found;
+        }
+      }
       if (this.variant === 'racingKings') {
         const legal = this.moves({ verbose: true });
         let found = null;

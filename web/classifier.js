@@ -65,13 +65,13 @@
 
     const cp = (ev.cp ?? 0) * sign;
     const clampedCp = clamp(cp, -2000, 2000);
-    const win = 50 + 50 * (2 / (1 + Math.exp(-0.005 * clampedCp)) - 1);
+    const win = 50 + 50 * (2 / (1 + Math.exp(-0.004 * clampedCp)) - 1);
     return clamp(win, 0, 100);
   }
 
   function moveAccuracyFromLoss(winLoss) {
     if (winLoss <= 0) return 100;
-    const acc = 103.1668 * Math.exp(-0.06 * winLoss) - 3.1669;
+    const acc = 108 * Math.exp(-0.065 * winLoss) - 8;
     return clamp(acc, 0, 100);
   }
 
@@ -466,7 +466,7 @@
     const mean = sum / moveAccuracies.length;
     const harmDenom = moveAccuracies.reduce((a, b) => a + 1 / Math.max(15, b), 0);
     const harmonic = moveAccuracies.length / harmDenom;
-    return Math.round(clamp((mean * 0.45 + harmonic * 0.55), 0, 100) * 10) / 10;
+    return Math.round(clamp((mean * 0.55 + harmonic * 0.45), 0, 100) * 10) / 10;
   }
 
   function detectGamePhase(chessInstance, ply) {
@@ -488,18 +488,19 @@
   function computeGameRating({ acc, selfElo, oppElo, res }) {
     const opp = Number(oppElo);
     const self = Number(selfElo);
-    const hasElo = (Number.isFinite(opp) && opp > 0) || (Number.isFinite(self) && self > 0);
+    const hasSelf = Number.isFinite(self) && self > 0;
+    const hasOpp = Number.isFinite(opp) && opp > 0;
     let raw;
-    if (hasElo) {
-      const baseElo = (Number.isFinite(opp) && opp > 0) ? opp : self;
-      const expAcc = 65 + 0.008 * baseElo;
+    if (hasSelf || hasOpp) {
+      const baseElo = hasSelf && hasOpp ? (0.7 * self + 0.3 * opp) : (hasSelf ? self : opp);
+      const expAcc = 62 + 0.008 * baseElo;
       const resAdj = res !== null && res !== undefined ? (res - 0.5) * 100 : 0;
-      raw = baseElo + 30 * (acc - expAcc) + resAdj;
+      raw = baseElo + 24 * (acc - expAcc) + resAdj;
     } else {
       const resAdj = res !== null && res !== undefined ? (res - 0.5) * 150 : 0;
       raw = 100 + (acc - 45) * 42 + resAdj;
     }
-    return clamp(Math.round(raw / 50) * 50, 100, 3200);
+    return clamp(Math.round(raw / 50) * 50, 100, 4000);
   }
 
   function analyzeGame({ Chess, variant = 'standard', startFen = null, sans, evals, lang = 'ru', whiteElo = null, blackElo = null, result = null }) {
@@ -578,19 +579,19 @@
           isQueenSacrificeMateTrap(makeChess, chess, sans, i))
       ) {
         category = 'brilliant';
-      } else if (isBestMove && secondGap >= 10 && winBefore < 93) {
+      } else if (isBestMove && secondGap >= 16 && winBefore < 93) {
         category = 'great';
       } else if (isBestMove || winLoss <= 0.5) {
         category = 'best';
-      } else if (winLoss <= 2.8) {
+      } else if (winLoss <= 2.2) {
         category = 'excellent';
-      } else if (winLoss <= 4.5) {
+      } else if (winLoss <= 6.5) {
         category = 'good';
       } else if ((winBefore >= 75 || gaveUpMate) && winAfter <= 62 && winAfter >= 30) {
         category = 'miss';
       } else if (winLoss <= 9.0) {
         category = 'inaccuracy';
-      } else if (winLoss <= 20.5) {
+      } else if (winLoss <= 23.0) {
         category = 'mistake';
       } else {
         category = 'blunder';

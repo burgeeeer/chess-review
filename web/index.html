@@ -106,7 +106,7 @@
           <div class="nav-btns">
             <button type="button" class="btn mono" id="btnCopyPgn" title="Скопировать PGN партии">PGN</button>
             <button type="button" class="btn mono" id="btnSavePng" title="Скачать PNG текущей позиции">PNG</button>
-            <button type="button" class="btn" id="btnMakeVideo" title="Записать видео партии (WebM)">Видео</button>
+            <button type="button" class="btn" id="btnMakeVideo" title="Записать видео партии (MP4)">Видео</button>
             <button type="button" class="btn" id="btnFlip" title="Перевернуть доску (F)">Перевернуть</button>
           </div>
         </div>
@@ -156,11 +156,17 @@
           <div class="acc-grid">
             <div class="acc-box">
               <span class="player-name"><span class="swatch swatch-w"></span><span id="lblWhite">Белые</span></span>
-              <span class="acc-num mono" id="accWhite">0.0%</span>
+              <div class="acc-values">
+                <span class="acc-num mono" id="accWhite">0.0%</span>
+                <span class="acc-rating mono" id="ratingWhite"></span>
+              </div>
             </div>
             <div class="acc-box">
               <span class="player-name"><span class="swatch swatch-b"></span><span id="lblBlack">Чёрные</span></span>
-              <span class="acc-num mono" id="accBlack">0.0%</span>
+              <div class="acc-values">
+                <span class="acc-num mono" id="accBlack">0.0%</span>
+                <span class="acc-rating mono" id="ratingBlack"></span>
+              </div>
             </div>
           </div>
 
@@ -168,6 +174,7 @@
           <div class="move-explain" id="moveExplain"></div>
           <div class="moves-table mono" id="movesTable"></div>
           <div class="stats-grid" id="statsGrid"></div>
+          <div class="phase-grid" id="phaseGrid"></div>
         </div>
       </div>
     </section>

@@ -50,3 +50,22 @@ test('book comments distinguish development and captures in both languages', () 
     assert.notEqual(moves[2].comment, moves[3].comment);
   }
 });
+
+test('analyzeGame returns rounded gameRating and per-phase accuracy', () => {
+  const sans = ['e4', 'e5', 'Nf3', 'Nc6'];
+  const evals = Array.from({ length: sans.length + 1 }, () => ({ cp: 15 }));
+  const res = classifier.analyzeGame({
+    Chess: globalThis.Chess,
+    sans,
+    evals,
+    whiteElo: 1200,
+    blackElo: 1200,
+    result: '1-0',
+  });
+  assert.equal(res.gameRating.w % 50, 0);
+  assert.equal(res.gameRating.b % 50, 0);
+  assert.ok(res.gameRating.w > res.gameRating.b);
+  assert.ok(res.phases.opening.w >= 90);
+  assert.equal(res.phases.endgame.w, null);
+  assert.equal(res.phases.endgame.b, null);
+});

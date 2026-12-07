@@ -65,13 +65,13 @@
 
     const cp = (ev.cp ?? 0) * sign;
     const clampedCp = clamp(cp, -2000, 2000);
-    const win = 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * clampedCp)) - 1);
+    const win = 50 + 50 * (2 / (1 + Math.exp(-0.005 * clampedCp)) - 1);
     return clamp(win, 0, 100);
   }
 
   function moveAccuracyFromLoss(winLoss) {
     if (winLoss <= 0) return 100;
-    const acc = 103.1668 * Math.exp(-0.04354 * winLoss) - 3.1669;
+    const acc = 103.1668 * Math.exp(-0.06 * winLoss) - 3.1669;
     return clamp(acc, 0, 100);
   }
 
@@ -455,12 +455,45 @@
     if (!moveAccuracies.length) return 100;
     const sum = moveAccuracies.reduce((a, b) => a + b, 0);
     const mean = sum / moveAccuracies.length;
-    const harmDenom = moveAccuracies.reduce((a, b) => a + 1 / Math.max(10, b), 0);
+    const harmDenom = moveAccuracies.reduce((a, b) => a + 1 / Math.max(15, b), 0);
     const harmonic = moveAccuracies.length / harmDenom;
-    return Math.round(clamp((mean * 0.6 + harmonic * 0.4), 0, 100) * 10) / 10;
+    return Math.round(clamp((mean * 0.45 + harmonic * 0.55), 0, 100) * 10) / 10;
   }
 
-  function analyzeGame({ Chess, sans, evals, lang = 'ru' }) {
+  function detectGamePhase(chessInstance, ply) {
+    const board = chessInstance.board();
+    let nonPawnMaterial = 0;
+    let majorMinorCount = 0;
+    for (const row of board) {
+      for (const sq of row) {
+        if (!sq || sq.type === 'p' || sq.type === 'k') continue;
+        majorMinorCount++;
+        nonPawnMaterial += PIECE_VALUES[sq.type] || 0;
+      }
+    }
+    if (nonPawnMaterial <= 26 || majorMinorCount <= 6) return 'endgame';
+    if (ply <= 20 && nonPawnMaterial >= 50) return 'opening';
+    return 'middlegame';
+  }
+
+  function computeGameRating({ acc, selfElo, oppElo, res }) {
+    const opp = Number(oppElo);
+    const self = Number(selfElo);
+    const hasElo = (Number.isFinite(opp) && opp > 0) || (Number.isFinite(self) && self > 0);
+    let raw;
+    if (hasElo) {
+      const baseElo = (Number.isFinite(opp) && opp > 0) ? opp : self;
+      const expAcc = 65 + 0.008 * baseElo;
+      const resAdj = res !== null && res !== undefined ? (res - 0.5) * 100 : 0;
+      raw = baseElo + 30 * (acc - expAcc) + resAdj;
+    } else {
+      const resAdj = res !== null && res !== undefined ? (res - 0.5) * 150 : 0;
+      raw = 100 + (acc - 45) * 42 + resAdj;
+    }
+    return clamp(Math.round(raw / 50) * 50, 100, 3200);
+  }
+
+  function analyzeGame({ Chess, sans, evals, lang = 'ru', whiteElo = null, blackElo = null, result = null }) {
     const chess = new Chess();
     const moves = [];
     const counts = {
@@ -468,6 +501,10 @@
       b: Object.fromEntries(CATEGORY_ORDER.map((c) => [c, 0])),
     };
     const accs = { w: [], b: [] };
+    const phaseAccs = {
+      w: { opening: [], middlegame: [], endgame: [], tactics: [], strategy: [] },
+      b: { opening: [], middlegame: [], endgame: [], tactics: [], strategy: [] },
+    };
 
     for (let i = 0; i < sans.length; i++) {
       const fenBefore = chess.fen();
@@ -484,11 +521,10 @@
         ? { cp: null, mate: color === 'w' ? 1 : -1, isCheckmate: true }
         : evAfterRaw;
 
+      const phase = detectGamePhase(chess, i + 1);
       const winBefore = evalToWinPercent(evBefore, color);
       const winAfter = isMateMove ? 100 : evalToWinPercent(evAfter, color);
       const winLoss = Math.max(0, winBefore - winAfter);
-      const acc = moveAccuracyFromLoss(winLoss);
-      accs[color].push(acc);
 
       const bestUci = evBefore.bestMove || null;
       const bestSan = bestUci ? uciToSan(Chess, fenBefore, bestUci) : null;
@@ -535,18 +571,32 @@
         category = 'great';
       } else if (isBestMove || winLoss <= 0.5) {
         category = 'best';
-      } else if (winLoss <= 2.5) {
+      } else if (winLoss <= 2.8) {
         category = 'excellent';
-      } else if (winLoss <= 5.5) {
+      } else if (winLoss <= 4.5) {
         category = 'good';
       } else if ((winBefore >= 75 || gaveUpMate) && winAfter <= 62 && winAfter >= 30) {
         category = 'miss';
-      } else if (winLoss <= 10.5) {
+      } else if (winLoss <= 9.0) {
         category = 'inaccuracy';
       } else if (winLoss <= 20.5) {
         category = 'mistake';
       } else {
         category = 'blunder';
+      }
+
+      const acc = category === 'book' ? 100 : moveAccuracyFromLoss(winLoss);
+      accs[color].push(acc);
+      phaseAccs[color][phase].push(acc);
+      if (category !== 'book') {
+        const isTactical =
+          Boolean(moveObj.captured) ||
+          Boolean(moveObj.promotion) ||
+          moveObj.san.includes('+') ||
+          secondGap >= 8 ||
+          Math.abs(winBefore - winAfter) >= 8 ||
+          ['brilliant', 'great', 'miss'].includes(category);
+        phaseAccs[color][isTactical ? 'tactics' : 'strategy'].push(acc);
       }
 
       counts[color][category] = (counts[color][category] || 0) + 1;
@@ -594,12 +644,50 @@
       });
     }
 
+    let resolvedRes = result;
+    if (!resolvedRes && chess.isCheckmate()) {
+      resolvedRes = chess.turn() === 'w' ? '0-1' : '1-0';
+    } else if (!resolvedRes && (chess.isDraw() || chess.isStalemate())) {
+      resolvedRes = '1/2-1/2';
+    }
+    const resW = resolvedRes === '1-0' ? 1 : resolvedRes === '0-1' ? 0 : resolvedRes === '1/2-1/2' ? 0.5 : null;
+    const resB = resW !== null ? 1 - resW : null;
+
+    const accW = computePlayerAccuracy(accs.w);
+    const accB = computePlayerAccuracy(accs.b);
+
     return {
       moves,
       counts,
       accuracy: {
-        w: computePlayerAccuracy(accs.w),
-        b: computePlayerAccuracy(accs.b),
+        w: accW,
+        b: accB,
+      },
+      gameRating: {
+        w: computeGameRating({ acc: accW, selfElo: whiteElo, oppElo: blackElo, res: resW }),
+        b: computeGameRating({ acc: accB, selfElo: blackElo, oppElo: whiteElo, res: resB }),
+      },
+      phases: {
+        opening: {
+          w: phaseAccs.w.opening.length ? computePlayerAccuracy(phaseAccs.w.opening) : null,
+          b: phaseAccs.b.opening.length ? computePlayerAccuracy(phaseAccs.b.opening) : null,
+        },
+        middlegame: {
+          w: phaseAccs.w.middlegame.length ? computePlayerAccuracy(phaseAccs.w.middlegame) : null,
+          b: phaseAccs.b.middlegame.length ? computePlayerAccuracy(phaseAccs.b.middlegame) : null,
+        },
+        endgame: {
+          w: phaseAccs.w.endgame.length ? computePlayerAccuracy(phaseAccs.w.endgame) : null,
+          b: phaseAccs.b.endgame.length ? computePlayerAccuracy(phaseAccs.b.endgame) : null,
+        },
+        tactics: {
+          w: phaseAccs.w.tactics.length ? computePlayerAccuracy(phaseAccs.w.tactics) : null,
+          b: phaseAccs.b.tactics.length ? computePlayerAccuracy(phaseAccs.b.tactics) : null,
+        },
+        strategy: {
+          w: phaseAccs.w.strategy.length ? computePlayerAccuracy(phaseAccs.w.strategy) : null,
+          b: phaseAccs.b.strategy.length ? computePlayerAccuracy(phaseAccs.b.strategy) : null,
+        },
       },
       categories: CATEGORIES,
       categoryOrder: CATEGORY_ORDER,

@@ -693,10 +693,62 @@ textarea:focus-visible {
   flex-wrap: wrap;
 }
 
+.acc-values {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
 .acc-num {
   font-size: 22px;
   font-weight: 800;
   color: var(--accent);
+  line-height: 1.05;
+}
+
+.acc-rating {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.phase-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.phase-head {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 0 8px 3px;
+}
+
+.phase-row {
+  display: grid;
+  grid-template-columns: 1fr 56px 56px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  font-size: 12px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+
+.phase-num {
+  text-align: right;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.phase-num.is-empty {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .graph-box {

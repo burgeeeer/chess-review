@@ -275,12 +275,22 @@
     let opening = null;
     const maxCheck = Math.min(Math.max(0, fens.length - 1), 20);
     for (let i = 1; i <= maxCheck; i++) {
+      let isBookMove = false;
       try {
         const data = await fetchExplorerPosition(fens[i], 'masters');
         if (data.opening?.name) opening = { eco: data.opening.eco || '', name: data.opening.name };
         const count = (data.white || 0) + (data.draws || 0) + (data.black || 0);
-        if (count >= 5) bookFlags[i] = true; else break;
-      } catch { break; }
+        if (count >= 5) isBookMove = true;
+      } catch { }
+      if (!isBookMove && i <= 10) {
+        try {
+          const lData = await fetchExplorerPosition(fens[i], 'lichess');
+          if (!opening && lData.opening?.name) opening = { eco: lData.opening.eco || '', name: lData.opening.name };
+          const lCount = (lData.white || 0) + (lData.draws || 0) + (lData.black || 0);
+          if (lCount >= 50) isBookMove = true;
+        } catch { }
+      }
+      if (isBookMove) bookFlags[i] = true; else break;
     }
     if (!opening && fens.length > 1) {
       for (const idx of [Math.min(fens.length - 1, 8), Math.min(fens.length - 1, 4), 2]) {
@@ -886,6 +896,12 @@
     const r = state.review;
     el('accWhite').textContent = `${r.accuracy.w.toFixed(1)}%`;
     el('accBlack').textContent = `${r.accuracy.b.toFixed(1)}%`;
+    if (el('ratingWhite')) {
+      el('ratingWhite').textContent = r.gameRating ? `${isRu ? 'Рейтинг' : 'Rating'} ${r.gameRating.w}` : '';
+    }
+    if (el('ratingBlack')) {
+      el('ratingBlack').textContent = r.gameRating ? `${isRu ? 'Рейтинг' : 'Rating'} ${r.gameRating.b}` : '';
+    }
 
     // Graph
     const w = 360;
@@ -989,6 +1005,34 @@
     el('statsGrid').querySelectorAll('.stat-row').forEach((row) => {
       row.addEventListener('click', () => jumpToCategory(row.getAttribute('data-cat')));
     });
+    if (el('phaseGrid')) {
+      if (r.phases) {
+        const phaseRows = [
+          { key: 'opening', label: isRu ? 'Дебют' : 'Opening' },
+          { key: 'middlegame', label: isRu ? 'Миттельшпиль' : 'Middlegame' },
+          { key: 'endgame', label: isRu ? 'Эндшпиль' : 'Endgame' },
+          { key: 'tactics', label: isRu ? 'Комбинации' : 'Tactics' },
+          { key: 'strategy', label: isRu ? 'Стратегия' : 'Strategy' },
+        ];
+        const fmt = (v) => (v === null || v === undefined ? '—' : `${v.toFixed(1)}%`);
+        el('phaseGrid').innerHTML = `
+          <div class="phase-head mono">${isRu ? 'Точность по фазам игры' : 'Accuracy by phase'}</div>
+          ${phaseRows.map((p) => {
+            const pw = r.phases[p.key]?.w;
+            const pb = r.phases[p.key]?.b;
+            return `
+              <div class="phase-row">
+                <span>${p.label}</span>
+                <span class="phase-num mono${pw == null ? ' is-empty' : ''}">${fmt(pw)}</span>
+                <span class="phase-num mono${pb == null ? ' is-empty' : ''}">${fmt(pb)}</span>
+              </div>
+            `;
+          }).join('')}
+        `;
+      } else {
+        el('phaseGrid').innerHTML = '';
+      }
+    }
     window.__chessReviewTranslate?.(state.lang);
   }
 
@@ -1018,6 +1062,21 @@
     saveSettings();
     renderBoard();
     renderReview();
+  }
+
+  function getGameAnalysisMeta() {
+    const g = state.activeGame;
+    const pgn = g?.pgn || '';
+    const wMatch = pgn.match(/\[WhiteElo\s+"(\d+)"\]/);
+    const bMatch = pgn.match(/\[BlackElo\s+"(\d+)"\]/);
+    const rMatch = pgn.match(/\[Result\s+"([^"]+)"\]/);
+    const whiteElo = g?.white?.rating || (wMatch ? Number(wMatch[1]) : null);
+    const blackElo = g?.black?.rating || (bMatch ? Number(bMatch[1]) : null);
+    let result = rMatch ? rMatch[1] : null;
+    if (!result && g?.winner) {
+      result = g.winner === 'white' ? '1-0' : g.winner === 'black' ? '0-1' : null;
+    }
+    return { whiteElo, blackElo, result };
   }
 
   function selectGame(game, autoRun = true) {
@@ -1088,7 +1147,7 @@
 
       if (state.cancelFlag) return;
       state.analyzing = false;
-      state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang });
+      state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang, ...getGameAnalysisMeta() });
       renderBoard();
       renderReview();
 
@@ -1106,7 +1165,7 @@
             if (b && evals[idx]) { evals[idx].isBook = true; changed = true; }
           });
           if (changed) {
-            state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang });
+            state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang, ...getGameAnalysisMeta() });
             renderBoard();
             renderReview();
           }
@@ -1217,7 +1276,7 @@
     saveSettings();
     if (state.review) {
       const evals = [state.review.moves[0]?.evalBefore, ...state.review.moves.map((m) => m.evalAfter)];
-      state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang });
+      state.review = C.analyzeGame({ Chess: ChessCtor, sans: state.sans, evals, lang: state.lang, ...getGameAnalysisMeta() });
       renderReview();
     }
     renderPlayers();
@@ -1263,7 +1322,7 @@
     return pieceImagesCache;
   }
 
-  function renderFrameToCanvas(ctx, width, height, ply, assets, state) {
+  function renderFrameToCanvas(ctx, width, height, ply, assets, state, anim = null) {
     const u = width / 1000;
     const padX = 54 * u;
     const boardSize = width - padX * 2;
@@ -1362,13 +1421,32 @@
         ctx.fillRect(x, y, sqSize + 0.5, sqSize + 0.5);
 
         const piece = board[bRow][bCol];
-        if (piece) {
+        if (piece && !(anim && anim.to === sqName)) {
           const img = assets.pieces[`${piece.color}${piece.type}`];
           if (img) ctx.drawImage(img, x + sqSize * 0.05, y + sqSize * 0.05, sqSize * 0.9, sqSize * 0.9);
         }
         const coordInk = isLight ? '#303e30' : '#f2f5f0';
         if (c === 0) text(String(8 - bRow), x + 5 * u, y + 9 * u, 13, coordInk, 'left', sqSize, mono);
         if (r === 7) text(sqName[0], x + sqSize - 5 * u, y + sqSize - 9 * u, 13, coordInk, 'right', sqSize, mono);
+      }
+    }
+
+    // Animated sliding piece
+    if (anim && anim.from && anim.to) {
+      const p1 = squareToCoords(anim.from, state.flipped);
+      const p2 = squareToCoords(anim.to, state.flipped);
+      const t = 1 - Math.pow(1 - Math.max(0, Math.min(1, anim.progress)), 3);
+      const col = p1.col + (p2.col - p1.col) * t;
+      const row = p1.row + (p2.row - p1.row) * t;
+      const destSq = squareToCoords(anim.to, state.flipped);
+      const bRowDest = state.flipped ? 7 - destSq.row : destSq.row;
+      const bColDest = state.flipped ? 7 - destSq.col : destSq.col;
+      const movingPiece = board[bRowDest]?.[bColDest];
+      const img = movingPiece ? assets.pieces[`${movingPiece.color}${movingPiece.type}`] : null;
+      if (img) {
+        const px = boardX + col * sqSize + sqSize * 0.05;
+        const py = boardY + row * sqSize + sqSize * 0.05;
+        ctx.drawImage(img, px, py, sqSize * 0.9, sqSize * 0.9);
       }
     }
 
@@ -1407,7 +1485,7 @@
     }
 
     // Chess.com SVG classification badge on canvas
-    if (curMove && C.CATEGORIES[curMove.category]) {
+    if (curMove && C.CATEGORIES[curMove.category] && (!anim || anim.progress >= 0.9)) {
       const cat = C.CATEGORIES[curMove.category];
       const { col, row } = squareToCoords(curMove.to, state.flipped);
       const badgeSize = sqSize * 0.42;
@@ -1502,8 +1580,15 @@
       canvas.height = 2400;
       const ctx = canvas.getContext('2d');
 
-      const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
-        .find((m) => MediaRecorder.isTypeSupported(m)) || '';
+      const mime = [
+        'video/mp4;codecs=avc1.4d002a',
+        'video/mp4;codecs=avc1.42E01E',
+        'video/mp4;codecs=avc1',
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm',
+      ].find((m) => MediaRecorder.isTypeSupported(m)) || '';
       stream = canvas.captureStream(30);
       const opts = { videoBitsPerSecond: 18000000 };
       if (mime) opts.mimeType = mime;
@@ -1519,11 +1604,38 @@
       recorder.start(100);
 
       const last = snapshot.fens.length - 1;
+      const animMs = 240;
+      const frameMs = 33;
       for (let i = 0; i <= last; i++) {
         if (videoCancelFlag || recordingError) break;
         btn.textContent = `${isRu ? 'Видео' : 'Video'} ${i + 1}/${last + 1}`;
+
+        if (i > 0) {
+          let moveInfo = snapshot.review?.moves[i - 1];
+          if (!moveInfo && snapshot.sans[i - 1] && snapshot.fens[i - 1]) {
+            try {
+              const tmp = new ChessCtor(snapshot.fens[i - 1]);
+              moveInfo = tmp.move(snapshot.sans[i - 1]);
+            } catch { }
+          }
+          if (moveInfo?.from && moveInfo?.to) {
+            const steps = Math.max(4, Math.round(animMs / frameMs));
+            for (let sIdx = 1; sIdx < steps; sIdx++) {
+              if (videoCancelFlag || recordingError) break;
+              renderFrameToCanvas(ctx, canvas.width, canvas.height, i, assets, snapshot, {
+                from: moveInfo.from,
+                to: moveInfo.to,
+                progress: sIdx / steps,
+              });
+              await new Promise((r) => setTimeout(r, frameMs));
+            }
+          }
+        }
+
         const cat = snapshot.review?.moves[i - 1]?.category;
-        const holdMs = i === 0 || i === last ? 1200 : ['brilliant', 'great', 'miss', 'mistake', 'blunder'].includes(cat) ? 1050 : 550;
+        const holdMs = i === 0 || i === last
+          ? 1500
+          : ['brilliant', 'great', 'miss', 'mistake', 'blunder'].includes(cat) ? 1800 : 1200;
         renderFrameToCanvas(ctx, canvas.width, canvas.height, i, assets, snapshot);
         await new Promise((r) => setTimeout(r, holdMs - (i === last ? 150 : 0)));
         if (i === last && !videoCancelFlag && !recordingError) {
